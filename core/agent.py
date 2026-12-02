@@ -2,6 +2,7 @@ import json
 
 from gateway.client import LLMClient
 from tools.registry import ToolRegistry
+from core.instructions import load_instructions
 
 
 class Agent:
@@ -10,13 +11,34 @@ class Agent:
         client: LLMClient,
         registry: ToolRegistry,
         max_iterations: int = 10,
-        system_prompt: str = "Ты — Бурмалда, персональный ИИ-ассистент. Отвечай на языке пользователя. Используй инструменты, когда они необходимы.",
+        workspace: str = ".",
+        system_prompt: str = """
+            Ты — Бурмалда, персональный ИИ-ассистент.
+            Отвечай на языке пользователя.
+
+            Правила работы с инструментами и навыками:
+
+            1. Если пользователь спрашивает о доступных навыках,
+            используй инструмент list_skills.
+
+            2. Если для выполнения задачи подходит навык,
+            сначала загрузи его с помощью load_skill.
+            Затем следуй инструкциям из загруженного навыка.
+
+            3. Не путай навыки и инструменты.
+            Навык — это набор инструкций, а инструмент — функция,
+            которую можно вызвать для выполнения действия.
+
+            4. Не придумывай названия навыков.
+            Используй имена, полученные через list_skills.
+            """
     ):
         self.client = client
         self.registry = registry
         self.max_iterations = max_iterations
+        self.workspace = workspace
+        self.system_prompt = system_prompt
 
-        # История текущего диалога
         self.messages = [
             {
                 "role": "system",
@@ -30,6 +52,18 @@ class Agent:
             "role": "user",
             "content": user_message,
         })
+
+        instructions = load_instructions(self.workspace)
+
+        instruction_text = "\n\n".join(
+            f"Инструкции из {item['path']}:\n{item['content']}"
+            for item in instructions
+        )
+
+        self.messages[0]["content"] = (
+            self.system_prompt
+            + ("\n\n" + instruction_text if instruction_text else "")
+        )
 
         definitions = self.registry.get_definitions()
 
