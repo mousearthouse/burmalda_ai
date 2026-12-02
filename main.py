@@ -1,6 +1,7 @@
 from gateway.client import LLMClient
 from tools.registry import ToolRegistry
 from tools.weather import get_weather
+from tools.github import get_github_repository
 from tools.filesystem import list_directory
 from tools.filesystem import read_file
 from tools.filesystem import write_file
@@ -26,6 +27,20 @@ def main():
             "required": ["city"]
         },
         function=get_weather
+    )
+    registry.register(
+        name="get_github_repository",
+        description="Получить информацию о публичном репозитории GitHub.",
+        parameters={
+            "type": "object",
+            "properties": {
+                "owner": {"type": "string", "description": "Владелец репозитория"},
+                "repository": {"type": "string", "description": "Название репозитория"},
+            },
+            "required": ["owner", "repository"],
+            "additionalProperties": False,
+        },
+        function=get_github_repository,
     )
 
     registry.register(
