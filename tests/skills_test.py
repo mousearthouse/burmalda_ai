@@ -1,30 +1,18 @@
-from core.skills import load_skills
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from core.skills import get_skill, load_skills
 
 
-skills = load_skills()
-
-for skill in skills:
-    print(f"\nName: {skill['name']}")
-    print(f"Description: {skill['description']}")
-    print(f"Path: {skill['path']}")
-    print(f"Content:\n{skill['content']}")
-
+class SkillsTest(unittest.TestCase):
+    def test_handles_workspace_without_skills(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch("core.skills.WORKSPACE", Path(directory)):
+                self.assertEqual(load_skills(), [])
+                self.assertIsNone(get_skill("unknown"))
 
 
-from core.skills import get_skill
-
-print("\nSearching for weather skill:")
-
-skill = get_skill("weather")
-
-if skill:
-    print(f"Found: {skill['name']}")
-    print(skill["content"])
-else:
-    print("Skill not found")
-
-print("\nSearching for missing skill:")
-
-skill = get_skill("unknown")
-
-print(skill)
+if __name__ == "__main__":
+    unittest.main()

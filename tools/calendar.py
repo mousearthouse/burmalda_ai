@@ -1,6 +1,6 @@
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 
 from tools.filesystem import WORKSPACE
@@ -18,7 +18,7 @@ def _parse_datetime(value: str) -> datetime:
         ) from error
 
     if parsed.tzinfo is not None:
-        parsed = parsed.astimezone(timezone.utc).replace(tzinfo=None)
+        parsed = parsed.astimezone().replace(tzinfo=None)
 
     return parsed
 

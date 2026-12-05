@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from tools.calendar import CalendarStore, delete_calendar_event
@@ -37,6 +38,18 @@ class CalendarStoreTest(unittest.TestCase):
                 "2099-12-07T16:00:00",
                 "2099-12-07T15:00:00",
             )
+
+    def test_offset_event_uses_local_calendar_date(self):
+        local_start = datetime(2099, 12, 7, 1, 0).astimezone()
+        local_end = local_start + timedelta(hours=1)
+        event = self.store.create(
+            "Событие после полуночи",
+            local_start.astimezone(timezone.utc).isoformat(),
+            local_end.astimezone(timezone.utc).isoformat(),
+        )
+
+        self.assertEqual(event["start_at"], "2099-12-07T01:00:00")
+        self.assertEqual(self.store.get_all("2099-12-07")[0]["id"], event["id"])
 
     def test_calendar_delete_accepts_compatibility_alias(self):
         event = self.store.create(

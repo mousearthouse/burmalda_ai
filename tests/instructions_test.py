@@ -1,45 +1,35 @@
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
 
-from tools.filesystem import WORKSPACE
 from core.instructions import load_instructions
 
 
-# Создаём тестовую структуру
-(WORKSPACE / "AGENTS.md").write_text(
-    "Общие инструкции",
-    encoding="utf-8",
-)
+class InstructionsTest(unittest.TestCase):
+    def test_loads_instructions_from_root_to_current_directory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = Path(directory)
+            (workspace / "projects" / "python").mkdir(parents=True)
+            fixtures = [
+                (Path("AGENTS.md"), "Общие инструкции"),
+                (Path("projects/AGENTS.md"), "Инструкции проектов"),
+                (Path("projects/python/AGENTS.md"), "Инструкции Python-проекта"),
+            ]
+            for path, content in fixtures:
+                (workspace / path).write_text(content, encoding="utf-8")
 
-project = WORKSPACE / "projects"
-python_project = project / "python"
+            expected = [{"path": str(path), "content": content} for path, content in fixtures]
+            with patch("core.instructions.WORKSPACE", workspace):
+                self.assertEqual(load_instructions("projects/python"), expected)
+                self.assertEqual(load_instructions(), expected[:1])
 
-python_project.mkdir(parents=True, exist_ok=True)
-
-(project / "AGENTS.md").write_text(
-    "Инструкции проектов",
-    encoding="utf-8",
-)
-
-(python_project / "AGENTS.md").write_text(
-    "Инструкции Python-проекта",
-    encoding="utf-8",
-)
-
-
-# Загружаем инструкции
-instructions = load_instructions("projects/python")
-
-for instruction in instructions:
-    print(f"\n--- {instruction['path']} ---")
-    print(instruction["content"])
+    def test_rejects_paths_outside_workspace(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch("core.instructions.WORKSPACE", Path(directory)):
+                with self.assertRaises(PermissionError):
+                    load_instructions("..")
 
 
-# Проверяем загрузку из корня
-print("\nRoot instructions:")
-print(load_instructions("."))
-
-
-# Проверяем защиту от выхода за пределы workspace
-try:
-    load_instructions("../../etc")
-except PermissionError as error:
-    print(f"\nExpected error: {error}")
+if __name__ == "__main__":
+    unittest.main()
