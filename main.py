@@ -2,6 +2,24 @@ from gateway.client import LLMClient
 from tools.registry import ToolRegistry
 from tools.weather import get_weather
 from tools.github import get_github_repository
+from tools.calendar import (
+    create_calendar_event,
+    delete_calendar_event,
+    list_calendar_events,
+)
+from tools.tsu_schedule import (
+    find_tsu_group,
+    find_tsu_groups,
+    get_tsu_faculties,
+    get_tsu_groups,
+    get_tsu_schedule,
+)
+from tools.reminders import (
+    ReminderScheduler,
+    create_reminder,
+    delete_reminder,
+    list_reminders,
+)
 from tools.filesystem import list_directory
 from tools.filesystem import read_file
 from tools.filesystem import write_file
@@ -52,6 +70,168 @@ def main():
             "additionalProperties": False,
         },
         function=get_github_repository,
+    )
+
+    registry.register(
+        name="create_reminder",
+        description="Создать напоминание. remind_at укажи в формате ISO 8601, например 2026-12-06T18:30:00.",
+        parameters={
+            "type": "object",
+            "properties": {
+                "text": {"type": "string", "description": "Текст напоминания"},
+                "remind_at": {"type": "string", "description": "Дата и время в ISO 8601"},
+            },
+            "required": ["text", "remind_at"],
+            "additionalProperties": False,
+        },
+        function=create_reminder,
+    )
+
+    registry.register(
+        name="list_reminders",
+        description="Показать все активные напоминания пользователя.",
+        parameters={
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": False,
+        },
+        function=list_reminders,
+    )
+
+    registry.register(
+        name="delete_reminder",
+        description="Удалить активное напоминание по его числовому id.",
+        parameters={
+            "type": "object",
+            "properties": {
+                "reminder_id": {"type": "integer", "description": "Id напоминания"},
+            },
+            "required": ["reminder_id"],
+            "additionalProperties": False,
+        },
+        function=delete_reminder,
+    )
+
+    registry.register(
+        name="create_calendar_event",
+        description="Создать событие личного календаря с началом и концом в ISO 8601.",
+        parameters={
+            "type": "object",
+            "properties": {
+                "title": {"type": "string", "description": "Название события"},
+                "start_at": {"type": "string", "description": "Начало в ISO 8601"},
+                "end_at": {"type": "string", "description": "Конец в ISO 8601"},
+                "description": {"type": "string", "description": "Дополнительное описание"},
+            },
+            "required": ["title", "start_at", "end_at"],
+            "additionalProperties": False,
+        },
+        function=create_calendar_event,
+    )
+
+    registry.register(
+        name="list_calendar_events",
+        description="Показать события личного календаря, при необходимости за конкретную дату YYYY-MM-DD.",
+        parameters={
+            "type": "object",
+            "properties": {
+                "date": {"type": "string", "description": "Дата YYYY-MM-DD"},
+            },
+            "required": [],
+            "additionalProperties": False,
+        },
+        function=list_calendar_events,
+    )
+
+    registry.register(
+        name="delete_calendar_event",
+        description="Удалить событие личного календаря. Используй event_id; reminder_id принимается как совместимый алиас.",
+        parameters={
+            "type": "object",
+            "properties": {
+                "event_id": {"type": "integer", "description": "Id события"},
+                "reminder_id": {"type": "integer", "description": "Совместимый алиас для Id события"},
+            },
+            "required": [],
+            "additionalProperties": False,
+        },
+        function=delete_calendar_event,
+    )
+
+    registry.register(
+        name="get_tsu_schedule",
+        description="Прочитать расписание выбранной группы ТГУ максимум на 3 дня. Сначала получи группу через get_tsu_groups, затем передай её id.",
+        parameters={
+            "type": "object",
+            "properties": {
+                "group_id": {"type": "string", "description": "Id группы из get_tsu_groups"},
+                "date_from": {"type": "string", "description": "Начальная дата YYYY-MM-DD"},
+                "date_to": {"type": "string", "description": "Конечная дата YYYY-MM-DD"},
+            },
+            "required": ["group_id"],
+            "additionalProperties": False,
+        },
+        function=get_tsu_schedule,
+    )
+
+    registry.register(
+        name="find_tsu_groups",
+        description="Найти группу ТГУ по точному номеру без указания факультета, например 042402.",
+        parameters={
+            "type": "object",
+            "properties": {
+                "group_name": {"type": "string", "description": "Точный номер группы"},
+            },
+            "required": ["group_name"],
+            "additionalProperties": False,
+        },
+        function=find_tsu_groups,
+    )
+
+    registry.register(
+        name="find_tsu_group",
+        description="Найти группу ТГУ по факультету, курсу и номеру группы. Год в номере группы означает год поступления: в 2026 году 4 курс обычно имеет код 23. Например: Высшая ИТ школа, 4 курс, 1 группа.",
+        parameters={
+            "type": "object",
+            "properties": {
+                "faculty_name": {"type": "string", "description": "Название факультета или школы"},
+                "course": {"type": "integer", "description": "Номер курса"},
+                "group_number": {"type": "integer", "description": "Номер группы на курсе"},
+            },
+            "required": ["faculty_name", "course", "group_number"],
+            "additionalProperties": False,
+        },
+        function=find_tsu_group,
+    )
+
+    registry.register(
+        name="get_tsu_faculties",
+        description="Показать факультеты ТГУ. Передай query для поиска конкретного факультета, например мехмат.",
+        parameters={
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "Часть названия факультета"},
+            },
+            "required": [],
+            "additionalProperties": False,
+        },
+        function=get_tsu_faculties,
+    )
+
+    registry.register(
+        name="get_tsu_groups",
+        description="Показать группы факультета ТГУ. Можно передать название факультета, например мехмат, или его id.",
+        parameters={
+            "type": "object",
+            "properties": {
+                "faculty_name": {"type": "string", "description": "Название или часть названия факультета"},
+                "faculty_id": {"type": "string", "description": "Id факультета из get_tsu_faculties"},
+            },
+            "required": [],
+            "additionalProperties": False,
+        },
+        function=get_tsu_groups,
     )
 
     registry.register(
@@ -143,6 +323,13 @@ def main():
         registry=registry,
         model_route="default",
     )
+
+    scheduler = ReminderScheduler(
+        lambda reminder: print(
+            f"\n\n[Бурмалда] Напоминание: {reminder['text']}"
+        )
+    )
+    scheduler.start()
 
     while True:
         user_input = input("\nТы: ")

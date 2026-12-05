@@ -3,6 +3,7 @@ from pathlib import Path
 
 # Корень рабочей директории агента.
 WORKSPACE = Path(__file__).resolve().parent.parent / "workspace"
+WORKSPACE.mkdir(parents=True, exist_ok=True)
 
 
 def resolve_workspace_path(path: str = ".") -> Path:
