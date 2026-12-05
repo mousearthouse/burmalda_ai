@@ -11,6 +11,8 @@ class ToolRegistry:
         description: str,
         parameters: dict,
         function: Callable,
+        *,
+        validate_arguments: bool = True,
     ):
         if name in self.tools:
             raise ValueError(f"Tool already registered: {name}")
@@ -19,6 +21,7 @@ class ToolRegistry:
             "description": description,
             "parameters": parameters,
             "function": function,
+            "validate_arguments": validate_arguments,
         }
 
     def get_definitions(self) -> list[dict]:
@@ -37,9 +40,6 @@ class ToolRegistry:
         return definitions
 
     def _validate_arguments(self, schema: dict, arguments: dict):
-        if not isinstance(arguments, dict):
-            raise ValueError("Tool arguments must be a JSON object")
-
         if schema.get("type") != "object":
             raise ValueError("Only object schemas are supported")
 
@@ -102,9 +102,11 @@ class ToolRegistry:
 
         tool = self.tools[name]
 
-        self._validate_arguments(
-            tool["parameters"],
-            arguments,
-        )
+        if not isinstance(arguments, dict):
+            raise ValueError("Tool arguments must be a JSON object")
+
+        # Полную схему аргументов MCP проверяет сервер.
+        if tool["validate_arguments"]:
+            self._validate_arguments(tool["parameters"], arguments)
 
         return tool["function"](**arguments)

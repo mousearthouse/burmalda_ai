@@ -1,3 +1,8 @@
+import argparse
+import logging
+from contextlib import ExitStack
+from pathlib import Path
+
 from gateway.client import LLMClient
 from tools.registry import ToolRegistry
 from tools.weather import get_weather
@@ -25,7 +30,7 @@ from tools.filesystem import read_file
 from tools.filesystem import write_file
 from tools.skills import list_skills, load_skill
 from core.agent import Agent
-import logging
+from core.mcp_client import McpError, register_mcp_tools
 
 logging.basicConfig(
     level=logging.INFO,
@@ -33,7 +38,7 @@ logging.basicConfig(
 )
 
 
-def main():
+def main(mcp_config: Path | None = None):
     client = LLMClient(
         model_routes={
             "default": "qwen3.5:4b",
@@ -318,24 +323,34 @@ def main():
         function=load_skill
     )
 
-    agent = Agent(
-        client=client,
-        registry=registry,
-        model_route="default",
-    )
+    with ExitStack() as stack:
+        if mcp_config is not None:
+            register_mcp_tools(registry, mcp_config, stack)
 
-    scheduler = ReminderScheduler(
-        lambda reminder: print(
-            f"\n\n[Бурмалда] Напоминание: {reminder['text']}"
+        agent = Agent(
+            client=client,
+            registry=registry,
+            model_route="default",
         )
-    )
-    scheduler.start()
+        scheduler = ReminderScheduler(
+            lambda reminder: print(
+                f"\n\n[Бурмалда] Напоминание: {reminder['text']}"
+            )
+        )
+        scheduler.start()
+        stack.callback(scheduler.stop)
+        run_cli(agent)
 
+
+def run_cli(agent: Agent):
     while True:
-        user_input = input("\nТы: ")
+        try:
+            user_input = input("\nТы: ")
+        except (EOFError, KeyboardInterrupt):
+            return
 
         if user_input.lower() in ("exit", "quit", "выход"):
-            break
+            return
 
         try:
             response = agent.run(user_input)
@@ -346,4 +361,10 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description="Бурмалда")
+    parser.add_argument("--mcp-config", type=Path, help="Путь к конфигурации MCP-серверов")
+    options = parser.parse_args()
+    try:
+        main(options.mcp_config)
+    except (McpError, OSError, ValueError) as error:
+        parser.exit(1, f"Бурмалда: {error}\n")
