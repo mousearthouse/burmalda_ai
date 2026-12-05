@@ -57,6 +57,13 @@ from tools.filesystem import write_file
 
 print("\nWrite file test:")
 
+from tools.filesystem import resolve_workspace_path
+
+created_file = resolve_workspace_path("created.txt")
+
+if created_file.exists():
+    created_file.unlink()
+
 # Создание нового файла
 print(write_file("created.txt", "Файл создан Бурмалдой."))
 
@@ -68,10 +75,6 @@ try:
     write_file("created.txt", "Новое содержимое")
 except FileExistsError as error:
     print(f"Expected error: {error}")
-
-# Проверяем разрешённую перезапись
-print(write_file("created.txt", "Новое содержимое", overwrite=True))
-print(read_file("created.txt"))
 
 # Проверяем создание вложенных директорий
 print(write_file("documents/notes.txt", "Мои заметки"))

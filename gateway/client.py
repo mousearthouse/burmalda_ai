@@ -2,6 +2,7 @@ import json
 from urllib.request import Request, urlopen
 from urllib.error import URLError, HTTPError
 import logging
+from gateway.storage import GatewayStatsStore
 
 logger = logging.getLogger("burmalda.gateway")
 
@@ -14,6 +15,7 @@ class LLMClient:
         token_budget: int = 30000,
         model_routes: dict[str, str] | None = None,
         max_completion_tokens: int = 2048,
+        stats_store: GatewayStatsStore | None = None,
     ):
         self.base_url = base_url.rstrip("/")
         self.token_budget = token_budget
@@ -36,6 +38,7 @@ class LLMClient:
 
         self.last_request_stats = {}
         self.max_completion_tokens = max_completion_tokens
+        self.stats_store = stats_store or GatewayStatsStore()
 
     def estimate_prompt_tokens(self, messages: list[dict]) -> int:
         """
@@ -70,6 +73,12 @@ class LLMClient:
 
         if remaining_budget <= 0:
             self.stats["rejected_requests"] += 1
+            self.stats_store.record_request(
+                route=route,
+                model=selected_model,
+                status="rejected",
+                error="Token budget exceeded",
+            )
             logger.warning(
                 json.dumps(
                     {
@@ -86,6 +95,12 @@ class LLMClient:
         estimated_prompt_tokens = self.estimate_prompt_tokens(messages)
         if estimated_prompt_tokens >= remaining_budget:
             self.stats["rejected_requests"] += 1
+            self.stats_store.record_request(
+                route=route,
+                model=selected_model,
+                status="rejected",
+                error="Token budget exceeded",
+            )
             logger.warning(
                 json.dumps(
                     {
@@ -145,6 +160,15 @@ class LLMClient:
                 "eval_duration": result.get("eval_duration", 0),
             }
 
+            self.stats_store.record_request(
+                route=route,
+                model=selected_model,
+                status="success",
+                prompt_tokens=prompt_tokens,
+                completion_tokens=completion_tokens,
+                total_tokens=prompt_tokens + completion_tokens,
+            )
+
             self.stats["successful_requests"] += 1
             self.stats["prompt_tokens"] += prompt_tokens
             self.stats["completion_tokens"] += completion_tokens
@@ -194,6 +218,13 @@ class LLMClient:
                     },
                     ensure_ascii=False,
                 )
+            )
+
+            self.stats_store.record_request(
+                route=route,
+                model=selected_model,
+                status="error",
+                error=str(error.reason),
             )
 
             raise RuntimeError(

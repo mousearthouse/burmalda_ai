@@ -3,3 +3,5 @@ core/__pycache__/**
 gateway/__pycache__/**
 tests/__pycache__/**
 tools/__pycache__/**
+
+gateway_stats.db
