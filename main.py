@@ -7,10 +7,21 @@ from tools.filesystem import read_file
 from tools.filesystem import write_file
 from tools.skills import list_skills, load_skill
 from core.agent import Agent
+import logging
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s %(message)s",
+)
 
 
 def main():
-    client = LLMClient()
+    client = LLMClient(
+        model_routes={
+            "default": "qwen3.5:4b",
+            "fast": "qwen3.5:4b",
+        }
+    )
     registry = ToolRegistry()
 
     registry.register(
@@ -130,6 +141,7 @@ def main():
     agent = Agent(
         client=client,
         registry=registry,
+        model_route="default",
     )
 
     while True:

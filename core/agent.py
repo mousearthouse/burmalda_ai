@@ -11,6 +11,7 @@ class Agent:
         client: LLMClient,
         registry: ToolRegistry,
         max_iterations: int = 10,
+        model_route: str = "default",
         workspace: str = ".",
         system_prompt: str = """
             Ты — Бурмалда, персональный ИИ-ассистент.
@@ -38,6 +39,7 @@ class Agent:
         self.max_iterations = max_iterations
         self.workspace = workspace
         self.system_prompt = system_prompt
+        self.model_route = model_route
 
         self.messages = [
             {
@@ -73,6 +75,7 @@ class Agent:
             response = self.client.chat(
                 messages=self.messages,
                 tools=definitions,
+                route=self.model_route,
             )
 
             # Сохраняем полный ответ модели, включая tool_calls

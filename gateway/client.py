@@ -1,6 +1,9 @@
 import json
 from urllib.request import Request, urlopen
 from urllib.error import URLError, HTTPError
+import logging
+
+logger = logging.getLogger("burmalda.gateway")
 
 
 class LLMClient:
@@ -8,16 +11,111 @@ class LLMClient:
         self,
         model: str = "qwen3.5:4b",
         base_url: str = "http://localhost:11434",
+        token_budget: int = 30000,
+        model_routes: dict[str, str] | None = None,
+        max_completion_tokens: int = 2048,
     ):
-        self.model = model
         self.base_url = base_url.rstrip("/")
+        self.token_budget = token_budget
 
-    def chat(self, messages: list[dict], tools: list[dict] | None = None):
+        self.model_routes = model_routes or {
+            "default": model,
+        }
+
+        self.default_route = "default"
+
+        self.stats = {
+            "requests": 0,
+            "successful_requests": 0,
+            "errors": 0,
+            "rejected_requests": 0,
+            "prompt_tokens": 0,
+            "completion_tokens": 0,
+            "total_tokens": 0,
+        }
+
+        self.last_request_stats = {}
+        self.max_completion_tokens = max_completion_tokens
+
+    def estimate_prompt_tokens(self, messages: list[dict]) -> int:
+        """
+        Приблизительно оценивает количество токенов
+        во входных сообщениях.
+
+        Это эвристика, а не точный токенизатор модели.
+        """
+        text = json.dumps(
+            messages,
+            ensure_ascii=False,
+        )
+
+        return len(text) // 3
+
+    def chat(
+        self,
+        messages: list[dict],
+        tools: list[dict] | None = None,
+        route: str | None = None,
+    ):
+        self.stats["requests"] += 1
+        route = route or self.default_route
+
+        if route not in self.model_routes:
+            raise ValueError(f"Unknown model route: {route}")
+
+        selected_model = self.model_routes[route]
+        remaining_budget = (
+            self.token_budget - self.stats["total_tokens"]
+        )
+
+        if remaining_budget <= 0:
+            self.stats["rejected_requests"] += 1
+            logger.warning(
+                json.dumps(
+                    {
+                        "event": "llm_request_rejected",
+                        "reason": "token_budget_exceeded",
+                        "total_tokens": self.stats["total_tokens"],
+                        "token_budget": self.token_budget,
+                    },
+                    ensure_ascii=False,
+                )
+            )
+            raise RuntimeError("LLM token budget exceeded")
+
+        estimated_prompt_tokens = self.estimate_prompt_tokens(messages)
+        if estimated_prompt_tokens >= remaining_budget:
+            self.stats["rejected_requests"] += 1
+            logger.warning(
+                json.dumps(
+                    {
+                        "event": "llm_request_rejected",
+                        "reason": "token_budget_exceeded",
+                        "total_tokens": self.stats["total_tokens"],
+                        "token_budget": self.token_budget,
+                    },
+                    ensure_ascii=False,
+                )
+            )
+            raise RuntimeError(
+                "Not enough token budget for prompt: "
+                f"estimated {estimated_prompt_tokens}, "
+                f"remaining {remaining_budget}"
+            )
+
+        completion_limit = min(
+            self.max_completion_tokens,
+            remaining_budget - estimated_prompt_tokens,
+        )
+
         payload = {
-            "model": self.model,
+            "model": selected_model,
             "messages": messages,
             "stream": False,
             "think": False,
+            "options": {
+                "num_predict": completion_limit,
+            },
         }
 
         if tools:
@@ -34,15 +132,89 @@ class LLMClient:
             with urlopen(request, timeout=120) as response:
                 result = json.loads(response.read().decode("utf-8"))
 
+            prompt_tokens = result.get("prompt_eval_count", 0)
+            completion_tokens = result.get("eval_count", 0)
+
+            self.last_request_stats = {
+                "model": selected_model,
+                "prompt_tokens": prompt_tokens,
+                "completion_tokens": completion_tokens,
+                "total_tokens": prompt_tokens + completion_tokens,
+                "total_duration": result.get("total_duration", 0),
+                "load_duration": result.get("load_duration", 0),
+                "eval_duration": result.get("eval_duration", 0),
+            }
+
+            self.stats["successful_requests"] += 1
+            self.stats["prompt_tokens"] += prompt_tokens
+            self.stats["completion_tokens"] += completion_tokens
+            self.stats["total_tokens"] += prompt_tokens + completion_tokens
+
+            logger.info(
+                json.dumps(
+                    {
+                        "event": "llm_request_completed",
+                        **self.last_request_stats,
+                    },
+                    ensure_ascii=False,
+                )
+            )
+
             return result["message"]
 
         except HTTPError as error:
+            self.stats["errors"] += 1
+
             details = error.read().decode("utf-8", errors="replace")
+
+            logger.error(
+                json.dumps(
+                    {
+                        "event": "llm_request_failed",
+                        "model": selected_model,
+                        "error": str(error),
+                    },
+                    ensure_ascii=False,
+                )
+            )
+
             raise RuntimeError(
                 f"Ollama HTTP error {error.code}: {details}"
             ) from error
 
         except URLError as error:
+            self.stats["errors"] += 1
+
+            logger.error(
+                json.dumps(
+                    {
+                        "event": "llm_connection_failed",
+                        "model": selected_model,
+                        "error": str(error.reason),
+                    },
+                    ensure_ascii=False,
+                )
+            )
+
             raise RuntimeError(
                 f"Cannot connect to Ollama: {error.reason}"
             ) from error
+
+    def get_stats(self) -> dict:
+        return self.stats.copy()
+
+    def get_last_request_stats(self) -> dict:
+        return self.last_request_stats.copy()
+
+    def reset_stats(self):
+        self.stats = {
+            "requests": 0,
+            "successful_requests": 0,
+            "errors": 0,
+            "rejected_requests": 0,
+            "prompt_tokens": 0,
+            "completion_tokens": 0,
+            "total_tokens": 0,
+        }
+
+        self.last_request_stats = {}
