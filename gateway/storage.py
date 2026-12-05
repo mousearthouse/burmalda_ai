@@ -1,4 +1,5 @@
 import sqlite3
+from contextlib import contextmanager
 from pathlib import Path
 
 
@@ -8,11 +9,17 @@ class GatewayStatsStore:
 
         self._initialize()
 
-    def _connect(self):
-        return sqlite3.connect(self.db_path)
+    @contextmanager
+    def _connection(self):
+        connection = sqlite3.connect(self.db_path)
+        try:
+            with connection:
+                yield connection
+        finally:
+            connection.close()
 
     def _initialize(self):
-        with self._connect() as connection:
+        with self._connection() as connection:
             connection.execute("""
                 CREATE TABLE IF NOT EXISTS request_logs (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -37,7 +44,7 @@ class GatewayStatsStore:
         total_tokens: int = 0,
         error: str | None = None,
     ):
-        with self._connect() as connection:
+        with self._connection() as connection:
             connection.execute(
                 """
                 INSERT INTO request_logs (
@@ -63,7 +70,7 @@ class GatewayStatsStore:
             )
 
     def get_recent_requests(self, limit: int = 20) -> list[dict]:
-        with self._connect() as connection:
+        with self._connection() as connection:
             connection.row_factory = sqlite3.Row
 
             rows = connection.execute(
@@ -79,7 +86,7 @@ class GatewayStatsStore:
             return [dict(row) for row in rows]
 
     def get_summary(self) -> dict:
-        with self._connect() as connection:
+        with self._connection() as connection:
             connection.row_factory = sqlite3.Row
 
             totals = connection.execute("""

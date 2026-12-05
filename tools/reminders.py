@@ -2,7 +2,7 @@ import sqlite3
 import threading
 import time
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
@@ -21,7 +21,7 @@ def _parse_datetime(value: str) -> datetime:
         ) from error
 
     if parsed.tzinfo is not None:
-        parsed = parsed.astimezone(timezone.utc).replace(tzinfo=None)
+        parsed = parsed.astimezone().replace(tzinfo=None)
 
     return parsed
 
@@ -113,9 +113,9 @@ class ReminderStore:
         return {"id": reminder_id, "status": "deleted"}
 
     def take_due(self) -> list[dict]:
-        now = datetime.now().isoformat(timespec="seconds")
-
-        with self._connect() as connection:
+        with self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            now = datetime.now().isoformat(timespec="seconds")
             rows = connection.execute(
                 "SELECT id, text, remind_at FROM reminders WHERE delivered = 0 AND remind_at <= ? ORDER BY remind_at",
                 (now,),

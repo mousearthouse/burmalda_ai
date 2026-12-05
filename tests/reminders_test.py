@@ -1,6 +1,8 @@
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest.mock import patch
 
 from tools.reminders import ReminderStore
 
@@ -25,6 +27,25 @@ class ReminderStoreTest(unittest.TestCase):
             "deleted",
         )
         self.assertEqual(self.store.get_all(), [])
+
+    def test_accepts_future_reminder_with_utc_offset(self):
+        now = datetime(2099, 12, 6, 18)
+        local_time = now + timedelta(minutes=5)
+        utc_time = local_time.astimezone(timezone.utc)
+
+        with patch("tools.reminders.datetime", wraps=datetime) as clock:
+            clock.now.return_value = now
+            reminder = self.store.create("Через пять минут", utc_time.isoformat())
+
+        self.assertEqual(reminder["remind_at"], local_time.isoformat())
+
+    def test_takes_due_reminder_once(self):
+        reminder = self.store.create("Пора", "2099-12-06T18:30:00")
+
+        with patch("tools.reminders.datetime", wraps=datetime) as clock:
+            clock.now.return_value = datetime(2099, 12, 6, 18, 30)
+            self.assertEqual([row["id"] for row in self.store.take_due()], [reminder["id"]])
+            self.assertEqual(self.store.take_due(), [])
 
     def test_rejects_past_reminder(self):
         with self.assertRaises(ValueError):
