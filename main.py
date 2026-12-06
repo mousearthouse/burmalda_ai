@@ -2,6 +2,8 @@ import argparse
 import logging
 from contextlib import ExitStack
 from pathlib import Path
+from dotenv import load_dotenv
+import sys
 
 from gateway.client import LLMClient
 from tools.registry import ToolRegistry
@@ -32,11 +34,21 @@ from tools.skills import list_skills, load_skill
 from core.agent import Agent
 from core.state import list_interface_tasks
 from core.mcp_client import McpError, register_mcp_tools
+from tools.web_search import search_web
 
 logging.basicConfig(
     level=logging.INFO,
-    format="%(asctime)s %(levelname)s %(name)s %(message)s",
+    format="%(asctime)s | %(levelname)-8s | %(name)s | %(message)s",
+    datefmt="%H:%M:%S",
+    handlers=[
+        logging.StreamHandler(sys.stdout),
+        logging.FileHandler("burmalda.log", encoding="utf-8")
+    ]
 )
+
+logger = logging.getLogger("burmalda")
+
+load_dotenv()
 
 
 def build_agent(
@@ -341,6 +353,32 @@ def build_agent(
             "additionalProperties": False
         },
         function=load_skill
+    )
+
+    registry.register(
+        name="search_web",
+        description=(
+            "Искать информацию в интернете по запросу пользователя. "
+            "Возвращает заголовки, ссылки и краткие описания найденных "
+            "страниц. Используй этот инструмент, когда пользователю "
+            "нужна актуальная информация или поиск в интернете."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "query": {
+                    "type": "string",
+                    "description": "Поисковый запрос"
+                },
+                "max_results": {
+                    "type": "integer",
+                    "description": "Количество результатов от 1 до 10"
+                }
+            },
+            "required": ["query"],
+            "additionalProperties": False
+        },
+        function=search_web
     )
 
     stack = ExitStack()
