@@ -30,6 +30,7 @@ from tools.filesystem import read_file
 from tools.filesystem import write_file
 from tools.skills import list_skills, load_skill
 from core.agent import Agent
+from core.state import list_interface_tasks
 from core.mcp_client import McpError, register_mcp_tools
 
 logging.basicConfig(
@@ -38,7 +39,12 @@ logging.basicConfig(
 )
 
 
-def main(mcp_config: Path | None = None):
+def build_agent(
+    mcp_config: Path | None = None,
+    owner_id: str = "local",
+    conversation_id: str = "personal",
+    interface_source: str = "cli",
+):
     client = LLMClient(
         model_routes={
             "default": "qwen3.5:4b",
@@ -116,6 +122,20 @@ def main(mcp_config: Path | None = None):
             "additionalProperties": False,
         },
         function=delete_reminder,
+    )
+
+    registry.register(
+        name="list_interface_tasks",
+        description="Show requests shared between the CLI and Telegram interface.",
+        parameters={
+            "type": "object",
+            "properties": {
+                "limit": {"type": "integer", "description": "Maximum number of requests"},
+            },
+            "required": [],
+            "additionalProperties": False,
+        },
+        function=list_interface_tasks,
     )
 
     registry.register(
@@ -323,15 +343,24 @@ def main(mcp_config: Path | None = None):
         function=load_skill
     )
 
-    with ExitStack() as stack:
-        if mcp_config is not None:
-            register_mcp_tools(registry, mcp_config, stack)
+    stack = ExitStack()
+    if mcp_config is not None:
+        register_mcp_tools(registry, mcp_config, stack)
 
-        agent = Agent(
-            client=client,
-            registry=registry,
-            model_route="default",
-        )
+    agent = Agent(
+        client=client,
+        registry=registry,
+        model_route="default",
+        owner_id=owner_id,
+        conversation_id=conversation_id,
+        interface_source=interface_source,
+    )
+    return agent, stack
+
+
+def main(mcp_config: Path | None = None):
+    agent, stack = build_agent(mcp_config)
+    with stack:
         scheduler = ReminderScheduler(
             lambda reminder: print(
                 f"\n\n[Бурмалда] Напоминание: {reminder['text']}"

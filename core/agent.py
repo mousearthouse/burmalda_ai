@@ -6,6 +6,7 @@ from gateway.client import LLMClient
 from tools.registry import ToolRegistry
 from core.instructions import load_instructions
 from tools.tsu_schedule import resolve_next_weekday_hint
+from core.state import SharedState
 
 
 class Agent:
@@ -17,9 +18,14 @@ class Agent:
         conversation_budget: int = 12000,
         model_route: str = "default",
         workspace: str = ".",
+        owner_id: str = "local",
+        conversation_id: str = "personal",
+        state_store: SharedState | None = None,
+        interface_source: str = "cli",
         system_prompt: str = """
             Ты — Бурмалда, персональный ИИ-ассистент.
-            Отвечай на языке пользователя.
+            Всегда отвечай пользователю только на русском языке.
+            Используй английский только тогда, когда это необходимо.
 
             Правила работы с инструментами и навыками:
 
@@ -46,6 +52,10 @@ class Agent:
         self.model_route = model_route
         self.conversation_budget = conversation_budget
         self.conversation_tokens = 0
+        self.owner_id = owner_id
+        self.conversation_id = conversation_id
+        self.state_store = state_store or SharedState()
+        self.interface_source = interface_source
 
         self.messages = [
             {
@@ -55,7 +65,18 @@ class Agent:
         ]
 
     def run(self, user_message: str) -> str:
-        # Добавляем новое сообщение в существующую историю
+        persisted_messages = self.state_store.load_messages(
+            self.owner_id,
+            self.conversation_id,
+        )
+        self.messages = [self.messages[0], *persisted_messages]
+        task_id = self.state_store.start_interface_task(
+            self.owner_id,
+            self.conversation_id,
+            self.interface_source,
+            user_message,
+        )
+
         self.messages.append({
             "role": "user",
             "content": user_message,
@@ -118,6 +139,15 @@ class Agent:
 
             # Если модель не запросила инструменты — завершаем ответ
             if not tool_calls:
+                self.state_store.save_messages(
+                    self.owner_id,
+                    self.conversation_id,
+                    self.messages[1:],
+                )
+                self.state_store.finish_interface_task(
+                    task_id,
+                    response.get("content", ""),
+                )
                 return response.get("content", "")
 
             # Обрабатываем все вызовы инструментов
@@ -170,5 +200,10 @@ class Agent:
         self.messages = [
             self.messages[0]
         ]
+
+        self.state_store.clear_messages(
+            self.owner_id,
+            self.conversation_id,
+        )
 
         self.conversation_tokens = 0
