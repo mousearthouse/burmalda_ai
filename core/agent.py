@@ -45,6 +45,7 @@ class Agent:
         client: LLMClient,
         registry: ToolRegistry,
         max_iterations: int = 10,
+        conversation_budget: int = 12000,
         model_route: str = "default",
         workspace: str = ".",
         system_prompt: str = """
@@ -92,6 +93,8 @@ class Agent:
             - Не выбирай вариант занятия за подгруппу пользователя; если вариантов несколько, явно перечисли их.
             """
         self.model_route = model_route
+        self.conversation_budget = conversation_budget
+        self.conversation_tokens = 0
 
         self.messages = [
             {
@@ -133,10 +136,28 @@ class Agent:
         for iteration in range(self.max_iterations):
             print(f"\n[Agent] Iteration {iteration + 1}")
 
+            if self.conversation_tokens >= self.conversation_budget:
+                raise RuntimeError(
+                    "Conversation token budget exceeded: "
+                    f"{self.conversation_tokens}/"
+                    f"{self.conversation_budget}"
+                )
+
+            remaining_conversation_budget = (
+                self.conversation_budget - self.conversation_tokens
+            )
+
             response = self.client.chat(
                 messages=self.messages,
                 tools=definitions,
                 route=self.model_route,
+                request_budget=remaining_conversation_budget,
+            )
+
+            request_stats = self.client.get_last_request_stats()
+
+            self.conversation_tokens += request_stats.get(
+                "total_tokens", 0
             )
 
             # Сохраняем полный ответ модели, включая tool_calls
@@ -198,3 +219,5 @@ class Agent:
         self.messages = [
             self.messages[0]
         ]
+
+        self.conversation_tokens = 0

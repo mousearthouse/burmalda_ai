@@ -3,8 +3,14 @@ from urllib.request import Request, urlopen
 from urllib.error import URLError, HTTPError
 import logging
 from gateway.storage import GatewayStatsStore
+from pathlib import Path
+from tokenizers import Tokenizer
 
 logger = logging.getLogger("burmalda.gateway")
+
+tokenizer_path = (
+    Path(__file__).resolve().parent.parent / "tokenizer.json"
+)
 
 
 class LLMClient:
@@ -39,26 +45,19 @@ class LLMClient:
         self.last_request_stats = {}
         self.max_completion_tokens = max_completion_tokens
         self.stats_store = stats_store or GatewayStatsStore()
+        self.tokenizer = Tokenizer.from_file(str(tokenizer_path))
 
     def estimate_prompt_tokens(self, messages: list[dict]) -> int:
-        """
-        Приблизительно оценивает количество токенов
-        во входных сообщениях.
-
-        Это эвристика, а не точный токенизатор модели.
-        """
-        text = json.dumps(
-            messages,
-            ensure_ascii=False,
-        )
-
-        return len(text) // 3
+        text = json.dumps(messages, ensure_ascii=False)
+        encoding = self.tokenizer.encode(text)
+        return len(encoding.ids)
 
     def chat(
         self,
         messages: list[dict],
         tools: list[dict] | None = None,
         route: str | None = None,
+        request_budget: int | None = None,
     ):
         self.stats["requests"] += 1
         route = route or self.default_route
@@ -67,9 +66,24 @@ class LLMClient:
             raise ValueError(f"Unknown model route: {route}")
 
         selected_model = self.model_routes[route]
-        remaining_budget = (
+
+        global_remaining_budget = (
             self.token_budget - self.stats["total_tokens"]
         )
+
+        if request_budget is not None:
+            if isinstance(request_budget, bool) or not isinstance(request_budget, int):
+                raise TypeError("request_budget must be an integer")
+
+            if request_budget < 0:
+                raise ValueError("request_budget cannot be negative")
+
+            remaining_budget = min(
+                global_remaining_budget,
+                request_budget,
+            )
+        else:
+            remaining_budget = global_remaining_budget
 
         if remaining_budget <= 0:
             self.stats["rejected_requests"] += 1
