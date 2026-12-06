@@ -69,19 +69,25 @@ def build_agent(
 
     registry.register(
         name="get_weather",
-        description="Получить текущую погоду в указанном городе",
+        description=(
+             "Получить текущую погоду и прогноз на три дня. "
+            "Если пользователь не указал город, используй город "
+            "по умолчанию — Томск. Если город указан, используй его."
+        ),
         parameters={
             "type": "object",
             "properties": {
                 "city": {
                     "type": "string",
-                    "description": "Название города"
+                    "description":  "Город. Если не указан, используется Томск."
                 }
             },
-            "required": ["city"]
+            "required": ["city"],
+            "additionalProperties": False,
         },
-        function=get_weather
+        function=get_weather,
     )
+
     registry.register(
         name="get_github_repository",
         description="Получить информацию о публичном репозитории GitHub.",
