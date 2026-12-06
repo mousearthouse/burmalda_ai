@@ -21,6 +21,8 @@ class LLMClient:
         token_budget: int = 30000,
         model_routes: dict[str, str] | None = None,
         max_completion_tokens: int = 2048,
+        context_window_tokens: int = 8192,
+        context_safety_margin: int = 256,
         stats_store: GatewayStatsStore | None = None,
     ):
         self.base_url = base_url.rstrip("/")
@@ -44,6 +46,8 @@ class LLMClient:
 
         self.last_request_stats = {}
         self.max_completion_tokens = max_completion_tokens
+        self.context_window_tokens = context_window_tokens
+        self.context_safety_margin = context_safety_margin
         self.stats_store = stats_store or GatewayStatsStore()
         self.tokenizer = Tokenizer.from_file(str(tokenizer_path))
 
@@ -51,6 +55,54 @@ class LLMClient:
         text = json.dumps(messages, ensure_ascii=False)
         encoding = self.tokenizer.encode(text)
         return len(encoding.ids)
+
+    def estimate_request_tokens(
+        self,
+        messages: list[dict],
+        tools: list[dict] | None = None,
+    ) -> int:
+        """
+        Оценивает количество токенов во всём запросе:
+        сообщения + описания инструментов.
+        """
+
+        request_data = {
+            "messages": messages,
+        }
+
+        if tools:
+            request_data["tools"] = tools
+
+        text = json.dumps(request_data, ensure_ascii=False)
+        encoding = self.tokenizer.encode(text)
+
+        return len(encoding.ids)
+
+    def calculate_completion_limit(
+        self,
+        estimated_prompt_tokens: int,
+        remaining_budget: int,
+    ) -> int:
+        """
+        Вычисляет максимальное количество токенов для ответа,
+        учитывая лимит контекста и общий бюджет.
+        """
+        available_context = (
+            self.context_window_tokens
+            - estimated_prompt_tokens
+            - self.context_safety_margin
+        )
+
+        available_budget = remaining_budget - estimated_prompt_tokens
+
+        return max(
+            0,
+            min(
+                self.max_completion_tokens,
+                available_context,
+                available_budget,
+            ),
+        )
 
     def chat(
         self,
@@ -106,7 +158,10 @@ class LLMClient:
             )
             raise RuntimeError("LLM token budget exceeded")
 
-        estimated_prompt_tokens = self.estimate_prompt_tokens(messages)
+        estimated_prompt_tokens = self.estimate_request_tokens(
+            messages,
+            tools,
+        )
         if estimated_prompt_tokens >= remaining_budget:
             self.stats["rejected_requests"] += 1
             self.stats_store.record_request(
@@ -132,10 +187,27 @@ class LLMClient:
                 f"remaining {remaining_budget}"
             )
 
-        completion_limit = min(
-            self.max_completion_tokens,
-            remaining_budget - estimated_prompt_tokens,
+        completion_limit = self.calculate_completion_limit(
+            estimated_prompt_tokens,
+            remaining_budget,
         )
+
+        if completion_limit <= 0:
+            self.stats["rejected_requests"] += 1
+            logger.warning(
+                "LLM request rejected: context window exceeded",
+                extra={
+                    "estimated_prompt_tokens": estimated_prompt_tokens,
+                    "context_window_tokens": self.context_window_tokens,
+                    "context_safety_margin": self.context_safety_margin,
+                },
+            )
+            raise RuntimeError(
+                "Not enough context window for completion: "
+                f"estimated prompt {estimated_prompt_tokens}, "
+                f"context window {self.context_window_tokens}, "
+                f"safety margin {self.context_safety_margin}"
+            )
 
         payload = {
             "model": selected_model,

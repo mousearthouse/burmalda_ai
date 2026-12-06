@@ -49,10 +49,11 @@ with tempfile.TemporaryDirectory() as temp_dir:
             request_budget=100,
         )
 
-    estimated_prompt = client.estimate_prompt_tokens(messages)
-    expected_limit = min(
-        2048,
-        100 - estimated_prompt,
+    estimated_prompt = client.estimate_request_tokens(messages)
+
+    expected_limit = client.calculate_completion_limit(
+        estimated_prompt_tokens=estimated_prompt,
+        remaining_budget=100,
     )
 
     actual_limit = captured_payload["options"]["num_predict"]

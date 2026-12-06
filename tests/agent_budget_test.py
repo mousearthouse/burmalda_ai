@@ -1,3 +1,4 @@
+
 from core.agent import Agent
 from tools.registry import ToolRegistry
 
@@ -5,6 +6,18 @@ from tools.registry import ToolRegistry
 class FakeClient:
     def __init__(self):
         self.calls = 0
+        self.request_budgets = []
+        self.context_window_tokens = 8192
+
+    def get_last_request_stats(self):
+        return {
+            "prompt_tokens": 40,
+            "completion_tokens": 20,
+            "total_tokens": 60,
+        }
+
+    def estimate_request_tokens(self, messages, tools=None):
+        return 100
 
     def chat(
         self,
@@ -14,16 +27,11 @@ class FakeClient:
         request_budget=None,
     ):
         self.calls += 1
-        self.last_request_budget = request_budget
+        self.request_budgets.append(request_budget)
 
         return {
             "role": "assistant",
             "content": "Тестовый ответ",
-        }
-
-    def get_last_request_stats(self):
-        return {
-            "total_tokens": 60,
         }
 
 
@@ -33,45 +41,26 @@ registry = ToolRegistry()
 agent = Agent(
     client=client,
     registry=registry,
-    conversation_budget=100,
 )
 
 # Первый запрос
 response = agent.run("Привет")
 
 assert response == "Тестовый ответ"
-assert agent.conversation_tokens == 60
 
-assert client.last_request_budget == 100
-
-# Второй запрос превысит бюджет, но завершится.
+# Второй запрос
 response = agent.run("Как дела?")
 
-assert client.last_request_budget == 40
-
 assert response == "Тестовый ответ"
-assert agent.conversation_tokens == 120
 
-# Следующий запрос должен быть заблокирован.
-try:
-    agent.run("Ещё вопрос")
-
-except RuntimeError as error:
-    print("Expected error:", error)
-
-else:
-    raise AssertionError("Conversation budget was not enforced")
-
+# Оба запроса должны пройти через клиент.
 assert client.calls == 2
 
-# Сброс должен позволить начать новый диалог.
-agent.reset()
+# Агент не должен самостоятельно выделять бюджет запросов.
+assert client.request_budgets == [None, None]
 
-assert agent.conversation_tokens == 0
+# У агента больше нет собственного счётчика бюджета.
+assert not hasattr(agent, "conversation_tokens")
+assert not hasattr(agent, "conversation_budget")
 
-response = agent.run("Начинаем новый разговор")
-
-assert response == "Тестовый ответ"
-assert agent.conversation_tokens == 60
-
-print("Agent conversation budget test passed")
+print("Agent gateway budget test passed")
