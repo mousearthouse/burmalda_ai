@@ -66,7 +66,9 @@ def build_agent(
         model_routes={
             "default": "qwen3.5:4b",
             "fast": "qwen3.5:4b",
-        }
+        },
+        context_window_tokens=16384,
+        token_budget=60000,
     )
     registry = ToolRegistry()
 
@@ -440,8 +442,10 @@ def build_agent(
         registry.register(
             name="run_command",
             description=(
-                "Предложить команду PowerShell на Windows или Bash на Linux/macOS. "
-                "Команда запустится из workspace только после подтверждения пользователя."
+                "Предложить Bash-команду для выполнения в изолированном Docker-контейнере "
+                "на Linux. Контейнер имеет сетевой доступ, но доступ к файловой системе "
+                "хоста ограничен workspace. Команда запускается только после подтверждения "
+                "пользователя."
             ),
             parameters={
                 "type": "object",

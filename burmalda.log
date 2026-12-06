@@ -1,0 +1,144 @@
+23:49:14 | INFO     | burmalda.tools | [TOOL] Выполнение инструмента: run_command
+23:49:14 | INFO     | burmalda.tools | [TOOL] Инструмент run_command завершил выполнение
+00:04:38 | INFO     | burmalda.tools | [TOOL] Выполнение инструмента: run_command
+00:04:38 | INFO     | burmalda.tools | [TOOL] Инструмент run_command завершил выполнение
+00:04:42 | INFO     | burmalda.tools | [TOOL] Выполнение инструмента: run_command
+00:04:42 | INFO     | burmalda.tools | [TOOL] Инструмент run_command завершил выполнение
+00:12:46 | INFO     | burmalda.gateway | Отправка запроса в Ollama | model=qwen3.5:4b | messages=6 | tools=23
+00:12:46 | INFO     | burmalda.gateway | Ожидаем ответ от модели...
+00:13:15 | INFO     | burmalda.gateway | {"event": "llm_request_completed", "model": "qwen3.5:4b", "prompt_tokens": 3164, "completion_tokens": 26, "total_tokens": 3190, "total_duration": 29206162070, "load_duration": 2603823097, "eval_duration": 1895886000}
+00:13:15 | INFO     | burmalda.gateway | Ollama ответила за 29.24 сек. | prompt_tokens=3164 | completion_tokens=26
+00:13:26 | INFO     | burmalda.gateway | Отправка запроса в Ollama | model=qwen3.5:4b | messages=8 | tools=23
+00:13:26 | INFO     | burmalda.gateway | Ожидаем ответ от модели...
+00:13:30 | INFO     | burmalda.gateway | {"event": "llm_request_completed", "model": "qwen3.5:4b", "prompt_tokens": 3204, "completion_tokens": 40, "total_tokens": 3244, "total_duration": 3850246957, "load_duration": 3337506, "eval_duration": 2922509000}
+00:13:30 | INFO     | burmalda.gateway | Ollama ответила за 3.87 сек. | prompt_tokens=3204 | completion_tokens=40
+00:14:13 | INFO     | burmalda.gateway | Отправка запроса в Ollama | model=qwen3.5:4b | messages=10 | tools=23
+00:14:13 | INFO     | burmalda.gateway | Ожидаем ответ от модели...
+00:14:19 | INFO     | burmalda.gateway | {"event": "llm_request_completed", "model": "qwen3.5:4b", "prompt_tokens": 3282, "completion_tokens": 57, "total_tokens": 3339, "total_duration": 6073193721, "load_duration": 4727837, "eval_duration": 4310632000}
+00:14:19 | INFO     | burmalda.gateway | Ollama ответила за 6.09 сек. | prompt_tokens=3282 | completion_tokens=57
+00:14:19 | INFO     | burmalda.tools | [TOOL] Выполнение инструмента: find_tsu_groups
+00:14:19 | INFO     | burmalda.tools | [TOOL] Аргументы: {'group_name': '972301'}
+00:14:20 | INFO     | burmalda.tools | [TOOL] Инструмент find_tsu_groups завершил выполнение
+00:14:20 | INFO     | burmalda.gateway | Отправка запроса в Ollama | model=qwen3.5:4b | messages=12 | tools=23
+00:14:20 | INFO     | burmalda.gateway | Ожидаем ответ от модели...
+00:14:33 | INFO     | burmalda.gateway | {"event": "llm_request_completed", "model": "qwen3.5:4b", "prompt_tokens": 3470, "completion_tokens": 155, "total_tokens": 3625, "total_duration": 13264602981, "load_duration": 1347588, "eval_duration": 11401467000}
+00:14:33 | INFO     | burmalda.gateway | Ollama ответила за 13.27 сек. | prompt_tokens=3470 | completion_tokens=155
+00:14:33 | INFO     | burmalda.tools | [TOOL] Выполнение инструмента: get_tsu_schedule
+00:14:33 | INFO     | burmalda.tools | [TOOL] Аргументы: {'date_from': '2026-12-07', 'date_to': '2026-12-07', 'group_id': 'a439f41a-2c83-11ee-8151-005056bc52bb'}
+00:14:33 | INFO     | burmalda.tools | [TOOL] Инструмент get_tsu_schedule завершил выполнение
+00:14:33 | INFO     | burmalda.gateway | Отправка запроса в Ollama | model=qwen3.5:4b | messages=14 | tools=23
+00:14:33 | INFO     | burmalda.gateway | Ожидаем ответ от модели...
+00:14:51 | INFO     | burmalda.gateway | {"event": "llm_request_completed", "model": "qwen3.5:4b", "prompt_tokens": 3869, "completion_tokens": 182, "total_tokens": 4051, "total_duration": 17670315717, "load_duration": 1697842, "eval_duration": 13753128000}
+00:14:51 | INFO     | burmalda.gateway | Ollama ответила за 17.68 сек. | prompt_tokens=3869 | completion_tokens=182
+00:16:06 | INFO     | burmalda.gateway | Отправка запроса в Ollama | model=qwen3.5:4b | messages=16 | tools=23
+00:16:06 | INFO     | burmalda.gateway | Ожидаем ответ от модели...
+00:16:11 | INFO     | burmalda.gateway | {"event": "llm_request_completed", "model": "qwen3.5:4b", "prompt_tokens": 4060, "completion_tokens": 42, "total_tokens": 4102, "total_duration": 5290273298, "load_duration": 3191469, "eval_duration": 2964909000}
+00:16:11 | INFO     | burmalda.gateway | Ollama ответила за 5.31 сек. | prompt_tokens=4060 | completion_tokens=42
+00:16:11 | INFO     | burmalda.gateway | Отправка запроса в Ollama | model=qwen3.5:4b | messages=18 | tools=23
+00:16:11 | INFO     | burmalda.gateway | Ожидаем ответ от модели...
+00:16:14 | INFO     | burmalda.gateway | {"event": "llm_request_completed", "model": "qwen3.5:4b", "prompt_tokens": 4111, "completion_tokens": 21, "total_tokens": 4132, "total_duration": 2428418976, "load_duration": 1837944, "eval_duration": 1486413000}
+00:16:14 | INFO     | burmalda.gateway | Ollama ответила за 2.44 сек. | prompt_tokens=4111 | completion_tokens=21
+00:16:32 | INFO     | burmalda.gateway | Отправка запроса в Ollama | model=qwen3.5:4b | messages=20 | tools=23
+00:16:32 | INFO     | burmalda.gateway | Ожидаем ответ от модели...
+00:16:36 | INFO     | burmalda.gateway | {"event": "llm_request_completed", "model": "qwen3.5:4b", "prompt_tokens": 4153, "completion_tokens": 39, "total_tokens": 4192, "total_duration": 4145699810, "load_duration": 4217298, "eval_duration": 2755240000}
+00:16:36 | INFO     | burmalda.gateway | Ollama ответила за 4.17 сек. | prompt_tokens=4153 | completion_tokens=39
+00:16:36 | INFO     | burmalda.tools | [TOOL] Выполнение инструмента: run_command
+00:16:36 | INFO     | burmalda.tools | [TOOL] Инструмент run_command завершил выполнение
+00:17:00 | INFO     | burmalda.shell | ============================================================
+00:17:00 | INFO     | burmalda.shell | [SHELL] Получен запрос
+00:17:00 | INFO     | burmalda.shell | [SHELL] Команда: pwd
+00:17:00 | INFO     | burmalda.shell | [SHELL] Рабочая директория: /home/mouse/Projects/vs_projects/burmalda_ai/workspace
+00:17:00 | INFO     | burmalda.shell | [SHELL] Запуск Docker-контейнера
+00:17:00 | INFO     | burmalda.shell | [SHELL] Образ: burmalda-sandbox:latest
+00:17:00 | INFO     | burmalda.shell | [SHELL] Контейнерный cwd: /workspace
+00:17:00 | INFO     | burmalda.shell | [SHELL] Код завершения: 0
+00:17:00 | INFO     | burmalda.shell | [SHELL] Время выполнения: 0.39 сек.
+00:17:00 | INFO     | burmalda.shell | [SHELL] stdout: 11 символов
+00:17:00 | INFO     | burmalda.shell | [SHELL] stderr: 0 символов
+00:17:00 | INFO     | burmalda.shell | [SHELL] Общее время: 0.40 сек.
+00:17:00 | INFO     | burmalda.shell | ============================================================
+00:18:14 | INFO     | burmalda.gateway | Отправка запроса в Ollama | model=qwen3.5:4b | messages=28 | tools=23
+00:18:14 | INFO     | burmalda.gateway | Ожидаем ответ от модели...
+00:18:14 | WARNING  | burmalda.gateway | {"event": "llm_request_rejected", "reason": "token_budget_exceeded", "total_tokens": 29875, "token_budget": 30000}
+00:18:48 | INFO     | burmalda.gateway | Отправка запроса в Ollama | model=qwen3.5:4b | messages=28 | tools=23
+00:18:48 | INFO     | burmalda.gateway | Ожидаем ответ от модели...
+00:18:56 | INFO     | burmalda.gateway | {"event": "llm_request_completed", "model": "qwen3.5:4b", "prompt_tokens": 4349, "completion_tokens": 77, "total_tokens": 4426, "total_duration": 8088430229, "load_duration": 4404892, "eval_duration": 5546171000}
+00:18:56 | INFO     | burmalda.gateway | Ollama ответила за 8.13 сек. | prompt_tokens=4349 | completion_tokens=77
+00:18:56 | INFO     | burmalda.tools | [TOOL] Выполнение инструмента: write_file
+00:18:56 | INFO     | burmalda.gateway | Отправка запроса в Ollama | model=qwen3.5:4b | messages=30 | tools=23
+00:18:56 | INFO     | burmalda.gateway | Ожидаем ответ от модели...
+00:19:00 | INFO     | burmalda.gateway | {"event": "llm_request_completed", "model": "qwen3.5:4b", "prompt_tokens": 4449, "completion_tokens": 33, "total_tokens": 4482, "total_duration": 3484013189, "load_duration": 1545868, "eval_duration": 2347028000}
+00:19:00 | INFO     | burmalda.gateway | Ollama ответила за 3.50 сек. | prompt_tokens=4449 | completion_tokens=33
+00:19:19 | INFO     | burmalda.gateway | Отправка запроса в Ollama | model=qwen3.5:4b | messages=32 | tools=23
+00:19:19 | INFO     | burmalda.gateway | Ожидаем ответ от модели...
+00:19:26 | INFO     | burmalda.gateway | {"event": "llm_request_completed", "model": "qwen3.5:4b", "prompt_tokens": 4500, "completion_tokens": 71, "total_tokens": 4571, "total_duration": 6849023196, "load_duration": 4383521, "eval_duration": 5202230000}
+00:19:26 | INFO     | burmalda.gateway | Ollama ответила за 6.88 сек. | prompt_tokens=4500 | completion_tokens=71
+00:19:26 | INFO     | burmalda.tools | [TOOL] Выполнение инструмента: write_file
+00:19:26 | INFO     | burmalda.gateway | Отправка запроса в Ollama | model=qwen3.5:4b | messages=34 | tools=23
+00:19:26 | INFO     | burmalda.gateway | Ожидаем ответ от модели...
+00:19:32 | INFO     | burmalda.gateway | {"event": "llm_request_completed", "model": "qwen3.5:4b", "prompt_tokens": 4594, "completion_tokens": 59, "total_tokens": 4653, "total_duration": 5377151652, "load_duration": 1853379, "eval_duration": 4281332000}
+00:19:32 | INFO     | burmalda.gateway | Ollama ответила за 5.39 сек. | prompt_tokens=4594 | completion_tokens=59
+00:19:32 | INFO     | burmalda.tools | [TOOL] Выполнение инструмента: list_directory
+00:19:32 | INFO     | burmalda.tools | [TOOL] Аргументы: {'path': '/workspace'}
+00:19:32 | INFO     | burmalda.gateway | Отправка запроса в Ollama | model=qwen3.5:4b | messages=36 | tools=23
+00:19:32 | INFO     | burmalda.gateway | Ожидаем ответ от модели...
+00:19:38 | INFO     | burmalda.gateway | {"event": "llm_request_completed", "model": "qwen3.5:4b", "prompt_tokens": 4676, "completion_tokens": 69, "total_tokens": 4745, "total_duration": 6050923279, "load_duration": 3240148, "eval_duration": 5012189000}
+00:19:38 | INFO     | burmalda.gateway | Ollama ответила за 6.06 сек. | prompt_tokens=4676 | completion_tokens=69
+00:19:38 | INFO     | burmalda.tools | [TOOL] Выполнение инструмента: list_directory
+00:19:38 | INFO     | burmalda.tools | [TOOL] Аргументы: {'path': '.'}
+00:19:38 | INFO     | burmalda.tools | [TOOL] Инструмент list_directory завершил выполнение
+00:19:38 | INFO     | burmalda.gateway | Отправка запроса в Ollama | model=qwen3.5:4b | messages=38 | tools=23
+00:19:38 | INFO     | burmalda.gateway | Ожидаем ответ от модели...
+00:19:48 | INFO     | burmalda.gateway | {"event": "llm_request_completed", "model": "qwen3.5:4b", "prompt_tokens": 4930, "completion_tokens": 107, "total_tokens": 5037, "total_duration": 10322840072, "load_duration": 1746522, "eval_duration": 7792913000}
+00:19:48 | INFO     | burmalda.gateway | Ollama ответила за 10.33 сек. | prompt_tokens=4930 | completion_tokens=107
+00:19:48 | INFO     | burmalda.tools | [TOOL] Выполнение инструмента: write_file
+00:19:48 | INFO     | burmalda.tools | [TOOL] Инструмент write_file завершил выполнение
+00:21:24 | INFO     | burmalda.gateway | Отправка запроса в Ollama | model=qwen3.5:4b | messages=44 | tools=23
+00:21:24 | INFO     | burmalda.gateway | Ожидаем ответ от модели...
+00:21:24 | WARNING  | burmalda.gateway | {"event": "llm_request_rejected", "reason": "token_budget_exceeded", "total_tokens": 27914, "token_budget": 30000}
+00:21:36 | INFO     | burmalda.gateway | Отправка запроса в Ollama | model=qwen3.5:4b | messages=44 | tools=23
+00:21:36 | INFO     | burmalda.gateway | Ожидаем ответ от модели...
+00:21:42 | INFO     | burmalda.gateway | {"event": "llm_request_completed", "model": "qwen3.5:4b", "prompt_tokens": 5142, "completion_tokens": 41, "total_tokens": 5183, "total_duration": 5834986719, "load_duration": 3629584, "eval_duration": 3040020000}
+00:21:42 | INFO     | burmalda.gateway | Ollama ответила за 5.88 сек. | prompt_tokens=5142 | completion_tokens=41
+00:21:42 | INFO     | burmalda.tools | [TOOL] Выполнение инструмента: run_command
+00:21:42 | INFO     | burmalda.tools | [TOOL] Инструмент run_command завершил выполнение
+00:21:50 | INFO     | burmalda.shell | ============================================================
+00:21:50 | INFO     | burmalda.shell | [SHELL] Получен запрос
+00:21:50 | INFO     | burmalda.shell | [SHELL] Команда: echo "BURMALDA WRITES OOOO" > write_check.txt
+00:21:50 | INFO     | burmalda.shell | [SHELL] Рабочая директория: /home/mouse/Projects/vs_projects/burmalda_ai/workspace
+00:21:50 | INFO     | burmalda.shell | [SHELL] Запуск Docker-контейнера
+00:21:50 | INFO     | burmalda.shell | [SHELL] Образ: burmalda-sandbox:latest
+00:21:50 | INFO     | burmalda.shell | [SHELL] Контейнерный cwd: /workspace
+00:21:50 | INFO     | burmalda.shell | [SHELL] Код завершения: 0
+00:21:50 | INFO     | burmalda.shell | [SHELL] Время выполнения: 0.42 сек.
+00:21:50 | INFO     | burmalda.shell | [SHELL] stdout: 0 символов
+00:21:50 | INFO     | burmalda.shell | [SHELL] stderr: 0 символов
+00:21:50 | INFO     | burmalda.shell | [SHELL] Общее время: 0.42 сек.
+00:21:50 | INFO     | burmalda.shell | ============================================================
+00:26:36 | INFO     | burmalda.gateway | Отправка запроса в Ollama | model=qwen3.5:4b | messages=50 | tools=23
+00:26:36 | INFO     | burmalda.gateway | Ожидаем ответ от модели...
+00:27:24 | INFO     | burmalda.gateway | {"event": "llm_request_completed", "model": "qwen3.5:4b", "prompt_tokens": 5289, "completion_tokens": 26, "total_tokens": 5315, "total_duration": 47465158868, "load_duration": 2518650686, "eval_duration": 1889507000}
+00:27:24 | INFO     | burmalda.gateway | Ollama ответила за 47.51 сек. | prompt_tokens=5289 | completion_tokens=26
+00:27:49 | INFO     | burmalda.gateway | Отправка запроса в Ollama | model=qwen3.5:4b | messages=52 | tools=23
+00:27:49 | INFO     | burmalda.gateway | Ожидаем ответ от модели...
+00:27:56 | INFO     | burmalda.gateway | {"event": "llm_request_completed", "model": "qwen3.5:4b", "prompt_tokens": 5344, "completion_tokens": 53, "total_tokens": 5397, "total_duration": 6663676935, "load_duration": 5060181, "eval_duration": 4073512000}
+00:27:56 | INFO     | burmalda.gateway | Ollama ответила за 6.69 сек. | prompt_tokens=5344 | completion_tokens=53
+00:27:56 | INFO     | burmalda.tools | [TOOL] Выполнение инструмента: run_command
+00:27:56 | INFO     | burmalda.tools | [TOOL] Инструмент run_command завершил выполнение
+00:28:09 | INFO     | burmalda.shell | ============================================================
+00:28:09 | INFO     | burmalda.shell | [SHELL] Получен запрос
+00:28:09 | INFO     | burmalda.shell | [SHELL] Команда: echo "BURMALDA WRITES OOOO" > write_check.txt
+00:28:09 | INFO     | burmalda.shell | [SHELL] Рабочая директория: /home/mouse/Projects/vs_projects/burmalda_ai/workspace
+00:28:09 | INFO     | burmalda.shell | [SHELL] Запуск Docker-контейнера
+00:28:09 | INFO     | burmalda.shell | [SHELL] Образ: burmalda-sandbox:latest
+00:28:09 | INFO     | burmalda.shell | [SHELL] Контейнерный cwd: /workspace
+00:28:09 | INFO     | burmalda.shell | [SHELL] Код завершения: 0
+00:28:09 | INFO     | burmalda.shell | [SHELL] Время выполнения: 0.40 сек.
+00:28:09 | INFO     | burmalda.shell | [SHELL] stdout: 0 символов
+00:28:09 | INFO     | burmalda.shell | [SHELL] stderr: 0 символов
+00:28:09 | INFO     | burmalda.shell | [SHELL] Общее время: 0.40 сек.
+00:28:09 | INFO     | burmalda.shell | ============================================================
+00:29:01 | INFO     | burmalda.gateway | Отправка запроса в Ollama | model=qwen3.5:4b | messages=58 | tools=23
+00:29:01 | INFO     | burmalda.gateway | Ожидаем ответ от модели...
+00:29:19 | INFO     | burmalda.gateway | {"event": "llm_request_completed", "model": "qwen3.5:4b", "prompt_tokens": 5523, "completion_tokens": 179, "total_tokens": 5702, "total_duration": 17400301367, "load_duration": 4834610, "eval_duration": 14381008000}
+00:29:19 | INFO     | burmalda.gateway | Ollama ответила за 17.43 сек. | prompt_tokens=5523 | completion_tokens=179

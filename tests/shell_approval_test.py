@@ -26,6 +26,8 @@ class ShellApprovalTest(unittest.TestCase):
     def test_shell_command_waits_for_owner_and_runs_once(self):
         command = "echo approval-test"
         model = Mock()
+        model.context_window_tokens = 12000
+        model.estimate_request_tokens.return_value = 100
         model.get_last_request_stats.return_value = {}
         model.chat.return_value = {
             "role": "assistant",
