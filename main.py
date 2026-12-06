@@ -2,6 +2,8 @@ import argparse
 import logging
 from contextlib import ExitStack
 from pathlib import Path
+from dotenv import load_dotenv
+import sys
 
 from gateway.client import LLMClient
 from tools.registry import ToolRegistry
@@ -31,13 +33,19 @@ from tools.filesystem import write_file
 from tools.skills import list_skills, load_skill
 from core.agent import Agent
 from core.mcp_client import McpError, register_mcp_tools
+from tools.web_search import search_web
 
 logging.basicConfig(
     level=logging.INFO,
-    format="%(asctime)s %(levelname)s %(name)s %(message)s",
+    format="%(asctime)s | %(levelname)-8s | %(name)s | %(message)s",
+    datefmt="%H:%M:%S",
+    handlers=[
+        logging.StreamHandler(sys.stdout),
+        logging.FileHandler("burmalda.log", encoding="utf-8")
+    ]
 )
-from tools.web_search import search_web
-from dotenv import load_dotenv
+
+logger = logging.getLogger("burmalda")
 
 load_dotenv()
 

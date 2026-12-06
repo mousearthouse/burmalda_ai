@@ -1,13 +1,11 @@
-
 import json
-import os
-
 from urllib.request import Request, urlopen
 from urllib.error import URLError, HTTPError
 import logging
 from gateway.storage import GatewayStatsStore
 from pathlib import Path
 from tokenizers import Tokenizer
+import time
 
 logger = logging.getLogger("burmalda.gateway")
 
@@ -62,8 +60,17 @@ class LLMClient:
         route: str | None = None,
         request_budget: int | None = None,
     ):
+        start_time = time.perf_counter()
         self.stats["requests"] += 1
         route = route or self.default_route
+
+        logger.info(
+            "Отправка запроса в Ollama | model=%s | messages=%d | tools=%d",
+            self.model_routes.get(route, "unknown"),
+            len(messages),
+            len(tools or [])
+        )
+        logger.info("Ожидаем ответ от модели...")
 
         if route not in self.model_routes:
             raise ValueError(f"Unknown model route: {route}")
@@ -150,31 +157,19 @@ class LLMClient:
             },
         }
 
-        prepared_tools = self._prepare_tools(tools)
-
-        if prepared_tools:
-            payload["tools"] = prepared_tools
+        if tools:
+            payload["tools"] = tools
 
         request = Request(
             url=f"{self.base_url}/api/chat",
-            data=json.dumps(
-                payload,
-                ensure_ascii=False
-            ).encode("utf-8"),
-            headers={
-                "Content-Type": "application/json"
-            },
-            method="POST"
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
         )
 
         try:
-            with urlopen(
-                request,
-                timeout=self.timeout
-            ) as response:
-                result = json.loads(
-                    response.read().decode("utf-8")
-                )
+            with urlopen(request, timeout=300) as response:
+                result = json.loads(response.read().decode("utf-8"))
 
             prompt_tokens = result.get("prompt_eval_count", 0)
             completion_tokens = result.get("eval_count", 0)
@@ -211,6 +206,15 @@ class LLMClient:
                     },
                     ensure_ascii=False,
                 )
+            )
+
+            elapsed = time.perf_counter() - start_time
+
+            logger.info(
+                "Ollama ответила за %.2f сек. | prompt_tokens=%s | completion_tokens=%s",
+                elapsed,
+                result.get("prompt_eval_count", "?"),
+                result.get("eval_count", "?")
             )
 
             return result["message"]
@@ -257,13 +261,7 @@ class LLMClient:
             )
 
             raise RuntimeError(
-                f"Cannot connect to Ollama: {error.reason}. "
-                "Проверь, запущен ли Ollama."
-            ) from error
-
-        except (KeyError, json.JSONDecodeError) as error:
-            raise RuntimeError(
-                f"Invalid response from Ollama: {error}"
+                f"Cannot connect to Ollama: {error.reason}"
             ) from error
 
     def get_stats(self) -> dict:
