@@ -3,7 +3,7 @@ import asyncio
 import logging
 from collections.abc import Callable
 
-from core.agent import Agent
+from core.agent import Agent, AgentReply
 
 logger = logging.getLogger("burmalda.agent_service")
 
@@ -39,7 +39,7 @@ class AgentService:
         self,
         conversation_id: str,
         message: str,
-    ) -> str:
+    ) -> AgentReply:
         conversation_id = conversation_id.strip()
         message = message.strip()
 
@@ -61,7 +61,7 @@ class AgentService:
 
             try:
                 result = await asyncio.to_thread(
-                    agent.run,
+                    agent.run_turn,
                     message,
                 )
                 return result

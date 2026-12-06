@@ -30,7 +30,6 @@ from tools.reminders import (
 )
 from tools.filesystem import list_directory
 from tools.filesystem import read_file
-from tools.filesystem import write_file
 from tools.skills import list_skills, load_skill
 from core.agent import Agent
 from core.state import list_interface_tasks
@@ -38,7 +37,6 @@ from core.mcp_client import McpError, register_mcp_tools
 from tools.web_search import search_web
 from tools.marketplaces import search_marketplaces
 from core.state import SharedState, list_interface_tasks
-from tools.shell import run_command
 
 logging.basicConfig(
     level=logging.INFO,
@@ -318,28 +316,25 @@ def build_agent(
         function=read_file
     )
 
-    registry.register(
-        name="write_file",
-        description="Создать новый текстовый файл внутри workspace. Если файл уже существует, операция будет отклонена. Для изменения существующего файла требуется отдельное подтверждение пользователя.",
-        parameters={
-            "type": "object",
-            "properties": {
-                "path": {
-                    "type": "string",
-                    "description": "Относительный путь к файлу внутри workspace."
-                },
-                "content": {
-                    "type": "string",
-                    "description": "Текст, который нужно записать в файл."
-                }
-            },
-            "required": ["path", "content"],
-            "additionalProperties": False
-        },
-        function=write_file
-    )
-
     if allow_file_edits:
+        registry.register(
+            name="write_file",
+            description=(
+                "Предложить создание нового текстового файла внутри workspace. "
+                "Файл появится только после подтверждения пользователя. "
+                "Для существующего файла используй propose_file_edit."
+            ),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string", "description": "Путь к файлу внутри workspace"},
+                    "content": {"type": "string", "description": "Содержимое нового файла"},
+                },
+                "required": ["path", "content"],
+                "additionalProperties": False,
+            },
+            function=partial(state_store.propose_file_creation, owner_id, conversation_id),
+        )
         registry.register(
             name="propose_file_edit",
             description=(
@@ -441,41 +436,25 @@ def build_agent(
         function=search_marketplaces,
     )
 
-    registry.register(
-        name="run_command",
-        description=(
-            "Выполнить системную команду через PowerShell 7 на Windows "
-            "или Bash на Linux/macOS. "
-            "По умолчанию команда выполняется из корневой директории проекта. "
-            "Можно указать другую рабочую директорию внутри проекта. "
-            "Максимальное время выполнения — 120 секунд. "
-            "Не запускай разрушительные или системные команды."
-        ),
-        parameters={
-            "type": "object",
-            "properties": {
-                "command": {
-                    "type": "string",
-                    "description": "Команда для выполнения в терминале."
+    if allow_file_edits:
+        registry.register(
+            name="run_command",
+            description=(
+                "Предложить команду PowerShell на Windows или Bash на Linux/macOS. "
+                "Команда запустится из workspace только после подтверждения пользователя."
+            ),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "command": {"type": "string", "description": "Точная команда для терминала"},
+                    "cwd": {"type": "string", "description": "Рабочая директория внутри workspace"},
+                    "timeout_seconds": {"type": "integer", "description": "Тайм-аут в секундах, от 1 до 120"},
                 },
-                "cwd": {
-                    "type": "string",
-                    "description": (
-                        "Рабочая директория внутри проекта. "
-                        "Например: frontend или tools. "
-                        "Если не указана, используется корень проекта."
-                    )
-                },
-                "timeout_seconds": {
-                    "type": "integer",
-                    "description": "Время ожидания в секундах, от 1 до 120."
-                }
+                "required": ["command"],
+                "additionalProperties": False,
             },
-            "required": ["command"],
-            "additionalProperties": False
-        },
-        function=run_command
-    )
+            function=partial(state_store.propose_shell_command, owner_id, conversation_id),
+        )
 
     stack = ExitStack()
     if mcp_config is not None:

@@ -8,6 +8,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
+from core.agent import ApprovalPreview
 from core.agent_service import AgentService
 from core.state import SharedState
 from main import build_agent
@@ -32,6 +33,7 @@ class ChatRequest(BaseModel):
 class ChatResponse(BaseModel):
     conversation_id: str
     response: str
+    approvals: tuple[ApprovalPreview, ...]
 
 
 def create_app() -> FastAPI:
@@ -133,7 +135,8 @@ def create_app() -> FastAPI:
 
             return ChatResponse(
                 conversation_id=request.conversation_id,
-                response=response,
+                response=response.text,
+                approvals=response.approvals,
             )
 
         except ValueError as error:

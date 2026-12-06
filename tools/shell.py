@@ -143,6 +143,22 @@ def _resolve_working_directory(cwd: str | None) -> Path:
     return resolved
 
 
+def _normalize_timeout(timeout_seconds: int) -> int:
+    return max(1, min(int(timeout_seconds), MAX_TIMEOUT))
+
+
+def prepare_command(
+    command: str,
+    cwd: str | None = None,
+    timeout_seconds: int = DEFAULT_TIMEOUT,
+) -> tuple[str, str, int]:
+    error = _check_command(command)
+    if error:
+        raise ValueError(error)
+    working_directory = _resolve_working_directory(cwd)
+    return command, str(working_directory), _normalize_timeout(timeout_seconds)
+
+
 def run_command(
     command: str,
     cwd: str | None = None,
@@ -173,10 +189,7 @@ def run_command(
     try:
         working_directory = _resolve_working_directory(cwd)
 
-        timeout_seconds = max(
-            1,
-            min(int(timeout_seconds), MAX_TIMEOUT)
-        )
+        timeout_seconds = _normalize_timeout(timeout_seconds)
 
         shell_args, shell_name = _detect_shell()
 

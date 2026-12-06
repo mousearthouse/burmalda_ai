@@ -1,12 +1,60 @@
 import json
 import re
+from dataclasses import dataclass
 from datetime import date, timedelta
+from typing import Literal
 
 from gateway.client import LLMClient
 from tools.registry import ToolRegistry
 from core.instructions import load_instructions
 from tools.tsu_schedule import resolve_next_weekday_hint
 from core.state import SharedState
+
+
+@dataclass(frozen=True)
+class FileEditPreview:
+    edit_id: int
+    path: str
+    operation: Literal["create", "edit"]
+    diff: str
+
+    def as_text(self) -> str:
+        title = "Создание файла" if self.operation == "create" else "Правка файла"
+        return (
+            f"{title} {self.path} ждёт подтверждения (#{self.edit_id}).\n"
+            f"Подтвердить /approve_edit {self.edit_id}\n"
+            f"Отклонить /reject_edit {self.edit_id}\n\n"
+            f"{self.diff or 'Пустой файл'}"
+        )
+
+
+@dataclass(frozen=True)
+class ShellCommandPreview:
+    command_id: int
+    command: str
+    cwd: str
+    timeout_seconds: int
+    operation: Literal["shell"] = "shell"
+
+    def as_text(self) -> str:
+        command = "\n".join(f"  {line}" for line in self.command.split("\n"))
+        return (
+            f"Команда #{self.command_id} ждёт подтверждения.\n"
+            f"Рабочая папка: {self.cwd}\n"
+            f"Тайм-аут: {self.timeout_seconds} с\n\n"
+            f"{command}\n\n"
+            f"Подтвердить /approve_command {self.command_id}\n"
+            f"Отклонить /reject_command {self.command_id}"
+        )
+
+
+ApprovalPreview = FileEditPreview | ShellCommandPreview
+
+
+@dataclass(frozen=True)
+class AgentReply:
+    text: str
+    approvals: tuple[ApprovalPreview, ...] = ()
 
 
 class Agent:
@@ -67,6 +115,9 @@ class Agent:
         ]
 
     def run(self, user_message: str) -> str:
+        return self.run_turn(user_message).text
+
+    def run_turn(self, user_message: str) -> AgentReply:
         persisted_messages = self.state_store.load_messages(
             self.owner_id,
             self.conversation_id,
@@ -84,7 +135,7 @@ class Agent:
             "content": user_message,
         })
 
-        decision = self._file_edit_decision(user_message)
+        decision = self._approval_decision(user_message)
         if decision is not None:
             self.messages.append({"role": "assistant", "content": decision})
             return self._finish_turn(task_id, decision)
@@ -149,7 +200,7 @@ class Agent:
                 return self._finish_turn(task_id, response.get("content", ""))
 
             # Обрабатываем все вызовы инструментов
-            proposals = []
+            proposals: list[ApprovalPreview] = []
             for call in tool_calls:
                 function = call["function"]
                 name = function["name"]
@@ -159,7 +210,9 @@ class Agent:
                     arguments = json.loads(arguments)
 
                 print(f"[Agent] Calling tool: {name}")
-                print(f"[Agent] Arguments: {arguments}")
+                is_file_edit = name in ("write_file", "propose_file_edit")
+                if not is_file_edit and name != "run_command":
+                    print(f"[Agent] Arguments: {arguments}")
 
                 try:
                     result = self.registry.execute(name, arguments)
@@ -169,13 +222,23 @@ class Agent:
                         "error": str(error)
                     }
 
-                if name == "propose_file_edit" and result.get("status") == "pending":
-                    edit_id = result["edit_id"]
-                    diff = result.pop("diff")
+                if is_file_edit and result.get("status") == "pending":
                     proposals.append(
-                        f"Правка #{edit_id} для {result['path']} ждёт подтверждения.\n"
-                        f"Подтвердить /approve_edit {edit_id}\n"
-                        f"Отклонить /reject_edit {edit_id}\n\n{diff}"
+                        FileEditPreview(
+                            edit_id=result["edit_id"],
+                            path=result["path"],
+                            operation=result["operation"],
+                            diff=result.pop("diff"),
+                        )
+                    )
+                elif name == "run_command" and result.get("status") == "pending":
+                    proposals.append(
+                        ShellCommandPreview(
+                            command_id=result["command_id"],
+                            command=result.pop("command"),
+                            cwd=result["cwd"],
+                            timeout_seconds=result["timeout_seconds"],
+                        )
                     )
 
                 # Передаём результат обратно в историю
@@ -200,32 +263,41 @@ class Agent:
                 print(f"[Agent] Tool result: {result_preview}")
 
             if proposals:
-                self.messages.append({"role": "assistant", "content": "Правки ждут подтверждения пользователя."})
-                return self._finish_turn(task_id, "\n".join(proposals))
+                self.messages.append({"role": "assistant", "content": "Действия ждут подтверждения пользователя."})
+                return self._finish_turn(
+                    task_id,
+                    "\n\n".join(preview.as_text() for preview in proposals),
+                    approvals=tuple(proposals),
+                )
 
         raise RuntimeError(
             f"Agent exceeded {self.max_iterations} iterations"
         )
 
-    def _finish_turn(self, task_id: int, response: str) -> str:
+    def _finish_turn(self, task_id: int, response: str, *,
+                     approvals: tuple[ApprovalPreview, ...] = ()) -> AgentReply:
         self.state_store.save_messages(self.owner_id, self.conversation_id, self.messages[1:])
         self.state_store.finish_interface_task(task_id, response)
-        return response
+        return AgentReply(response, approvals)
 
-    def _file_edit_decision(self, user_message: str) -> str | None:
+    def _approval_decision(self, user_message: str) -> str | None:
         parts = user_message.split()
         command = parts[0].partition("@")[0] if parts else ""
-        if command not in ("/approve_edit", "/reject_edit"):
+        if command in ("/approve_edit", "/reject_edit"):
+            resolve = self.state_store.resolve_file_edit
+        elif command in ("/approve_command", "/reject_command"):
+            resolve = self.state_store.resolve_shell_command
+        else:
             return None
         if not self.allow_file_edits:
-            return "Подтверждать правки можно из интерфейса владельца."
+            return "Подтверждать действия можно из интерфейса владельца."
         if len(parts) != 2 or not re.fullmatch(r"[1-9][0-9]{0,17}", parts[1]):
-            return f"Укажи номер правки после {command}"
-        return self.state_store.resolve_file_edit(
+            return f"Укажи номер после {command}"
+        return resolve(
             self.owner_id,
             self.conversation_id,
             int(parts[1]),
-            approve=command == "/approve_edit",
+            approve=command.startswith("/approve_"),
         )
 
     def reset(self):
