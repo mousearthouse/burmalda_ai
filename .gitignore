@@ -1,0 +1,13 @@
+workspace/*
+!workspace/.gitkeep
+core/__pycache__/**
+gateway/__pycache__/**
+tests/__pycache__/**
+tools/__pycache__/**
+__pycache__/**
+
+gateway_stats.db
+.env
+.venv/
+workspace/reminders.db
+workspace/calendar.db
