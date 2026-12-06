@@ -5,38 +5,7 @@ from datetime import date, timedelta
 from gateway.client import LLMClient
 from tools.registry import ToolRegistry
 from core.instructions import load_instructions
-
-
-WEEKDAYS = {
-    "понедельник": 0,
-    "вторник": 1,
-    "среду": 2,
-    "среда": 2,
-    "четверг": 3,
-    "пятницу": 4,
-    "пятница": 4,
-    "субботу": 5,
-    "суббота": 5,
-    "воскресенье": 6,
-}
-
-
-def resolve_next_weekday_hint(user_message: str) -> str | None:
-    message = user_message.casefold()
-    weekday_pattern = "|".join(WEEKDAYS)
-    match = re.search(
-        rf"(?:следующ\w*\s+({weekday_pattern})|({weekday_pattern})\s+следующ)",
-        message,
-    )
-
-    if not match:
-        return None
-
-    weekday_name = match.group(1) or match.group(2)
-    today = date.today()
-    days_until = (WEEKDAYS[weekday_name] - today.weekday()) % 7
-    days_until = days_until or 7
-    return (today + timedelta(days=days_until)).isoformat()
+from tools.tsu_schedule import resolve_next_weekday_hint
 
 
 class Agent:
@@ -73,25 +42,7 @@ class Agent:
         self.registry = registry
         self.max_iterations = max_iterations
         self.workspace = workspace
-        self.system_prompt = system_prompt + """
-
-            Правила работы с расписанием ТГУ:
-            - Никогда не выбирай группу самостоятельно и не используй первую найденную группу.
-            - Если пользователь не указал номер группы, задай уточняющий вопрос.
-            - Если пользователь не указал дату, задай уточняющий вопрос.
-            - Если пользователь указал номер группы, сначала используй find_tsu_groups, не спрашивай факультет.
-            - Если пользователь указал факультет, курс и номер группы словами, используй find_tsu_group.
-            - Для поиска групп используй get_tsu_groups напрямую по названию факультета.
-            - Не запрашивай расписание больше чем на 3 дня без явного подтверждения пользователя.
-            - Если пользователь назвал один день недели, запрашивай только этот день: date_from и date_to должны совпадать.
-            - Не превращай «следующий понедельник» в диапазон и не добавляй соседние дни.
-            - Для относительных дат используй текущую дату, указанную в системном контексте.
-            - Если запрос слишком широкий, сначала объясни ограничение и попроси сузить запрос.
-            - Если у слота расписания options_count больше 1, показывай варианты, а не называй их дублями.
-            - В ответе о расписании используй только данные из тулзы: дату, время, предмет, тип, преподавателя, аудиторию, здание и группы.
-            - Не выдумывай информацию о сессиях, домашних заданиях и учебном процессе.
-            - Не выбирай вариант занятия за подгруппу пользователя; если вариантов несколько, явно перечисли их.
-            """
+        self.system_prompt = system_prompt
         self.model_route = model_route
         self.conversation_budget = conversation_budget
         self.conversation_tokens = 0

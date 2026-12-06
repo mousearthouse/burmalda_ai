@@ -3,6 +3,7 @@ from datetime import date as date_type, datetime, timedelta
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
+import re
 
 
 TSU_FACULTIES_URL = "https://intime.tsu.ru/api/web/v1/faculties"
@@ -11,6 +12,39 @@ SCHEDULE_DAY_START_HOUR = 8
 MAX_SCHEDULE_DAYS = 3
 MAX_SCHEDULE_LESSONS = 50
 
+WEEKDAYS = {
+    "понедельник": 0,
+    "вторник": 1,
+    "среду": 2,
+    "среда": 2,
+    "четверг": 3,
+    "пятницу": 4,
+    "пятница": 4,
+    "субботу": 5,
+    "суббота": 5,
+    "воскресенье": 6,
+}
+
+def resolve_next_weekday_hint(user_message: str) -> str | None:
+    message = user_message.casefold()
+    weekday_pattern = "|".join(WEEKDAYS)
+
+    match = re.search(
+        rf"(?:следующ\w*\s+({weekday_pattern})|"
+        rf"({weekday_pattern})\s+следующ)",
+        message,
+    )
+
+    if not match:
+        return None
+
+    weekday_name = match.group(1) or match.group(2)
+    today = date_type.today()
+
+    days_until = (WEEKDAYS[weekday_name] - today.weekday()) % 7
+    days_until = days_until or 7
+
+    return (today + timedelta(days=days_until)).isoformat()
 
 def _validate_date(value: str) -> str:
     try:

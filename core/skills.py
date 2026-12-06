@@ -1,27 +1,27 @@
+
 from pathlib import Path
 
 from tools.filesystem import WORKSPACE
 
+BUILTIN_SKILLS = (
+    Path(__file__).resolve().parent.parent / "skills"
+)
 
-def load_skills() -> list[dict]:
-    """
-    Находит все SKILL.md внутри workspace/skills
-    и загружает их содержимое и метаданные.
-    """
 
-    skills_dir = WORKSPACE / "skills"
+def _load_skills_from(directory: Path, base_path: Path) -> list[dict]:
+    """Загружает навыки из указанной директории."""
 
-    if not skills_dir.exists():
+    if not directory.exists():
         return []
 
     skills = []
 
-    for skill_file in skills_dir.rglob("SKILL.md"):
-        # Проверяем, что файл находится внутри workspace.
+    for skill_file in directory.rglob("SKILL.md"):
         skill_path = skill_file.resolve()
 
+        # Не разрешаем выходить за пределы директории навыков.
         try:
-            skill_path.relative_to(WORKSPACE.resolve())
+            skill_path.relative_to(base_path.resolve())
         except ValueError:
             continue
 
@@ -30,7 +30,6 @@ def load_skills() -> list[dict]:
         name = skill_file.parent.name
         description = ""
 
-        # Извлекаем простые YAML-поля name и description.
         lines = content.splitlines()
 
         if lines and lines[0].strip() == "---":
@@ -47,18 +46,47 @@ def load_skills() -> list[dict]:
         skills.append({
             "name": name,
             "description": description,
-            "path": str(skill_path.relative_to(WORKSPACE.resolve())),
+            "path": str(skill_path),
             "content": content,
         })
 
     return skills
 
 
+def load_builtin_skills() -> list[dict]:
+    """Загружает встроенные навыки приложения."""
+    return _load_skills_from(
+        BUILTIN_SKILLS,
+        BUILTIN_SKILLS,
+    )
+
+
+def load_user_skills() -> list[dict]:
+    """Загружает пользовательские навыки из workspace."""
+    return _load_skills_from(
+        WORKSPACE / "skills",
+        WORKSPACE.resolve(),
+    )
+
+
+def load_skills() -> list[dict]:
+    """
+    Загружает все навыки.
+    Пользовательские навыки имеют приоритет при совпадении имён.
+    """
+    skills_by_name = {}
+
+    for skill in load_builtin_skills():
+        skills_by_name[skill["name"]] = skill
+
+    for skill in load_user_skills():
+        skills_by_name[skill["name"]] = skill
+
+    return list(skills_by_name.values())
+
+
 def get_skill(name: str) -> dict | None:
-    """
-    Возвращает навык по имени.
-    Если навык не найден, возвращает None.
-    """
+    """Возвращает навык по имени."""
 
     for skill in load_skills():
         if skill["name"] == name:
