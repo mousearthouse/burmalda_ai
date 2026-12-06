@@ -91,7 +91,8 @@ def write_file(path: str, content: str) -> dict:
     if target.exists():
         raise FileExistsError(f"File already exists: {path}")
 
-    target.write_text(content, encoding="utf-8")
+    with target.open("x", encoding="utf-8") as file:
+        file.write(content)
 
     return {
         "path": str(target.relative_to(WORKSPACE.resolve())),
