@@ -35,6 +35,7 @@ from core.agent import Agent
 from core.state import list_interface_tasks
 from core.mcp_client import McpError, register_mcp_tools
 from tools.web_search import search_web
+from core.state import SharedState, list_interface_tasks
 
 logging.basicConfig(
     level=logging.INFO,
@@ -56,6 +57,7 @@ def build_agent(
     owner_id: str = "local",
     conversation_id: str = "personal",
     interface_source: str = "cli",
+    state_store: SharedState | None = None,
 ):
     client = LLMClient(
         model_routes={
@@ -392,6 +394,7 @@ def build_agent(
         owner_id=owner_id,
         conversation_id=conversation_id,
         interface_source=interface_source,
+        state_store=state_store,
     )
     return agent, stack
 
