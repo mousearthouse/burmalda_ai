@@ -36,6 +36,10 @@ logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s %(levelname)s %(name)s %(message)s",
 )
+from tools.web_search import search_web
+from dotenv import load_dotenv
+
+load_dotenv()
 
 
 def main(mcp_config: Path | None = None):
@@ -321,6 +325,32 @@ def main(mcp_config: Path | None = None):
             "additionalProperties": False
         },
         function=load_skill
+    )
+
+    registry.register(
+        name="search_web",
+        description=(
+            "Искать информацию в интернете по запросу пользователя. "
+            "Возвращает заголовки, ссылки и краткие описания найденных "
+            "страниц. Используй этот инструмент, когда пользователю "
+            "нужна актуальная информация или поиск в интернете."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "query": {
+                    "type": "string",
+                    "description": "Поисковый запрос"
+                },
+                "max_results": {
+                    "type": "integer",
+                    "description": "Количество результатов от 1 до 10"
+                }
+            },
+            "required": ["query"],
+            "additionalProperties": False
+        },
+        function=search_web
     )
 
     with ExitStack() as stack:

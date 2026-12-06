@@ -1,4 +1,7 @@
+
 import json
+import os
+
 from urllib.request import Request, urlopen
 from urllib.error import URLError, HTTPError
 import logging
@@ -147,19 +150,31 @@ class LLMClient:
             },
         }
 
-        if tools:
-            payload["tools"] = tools
+        prepared_tools = self._prepare_tools(tools)
+
+        if prepared_tools:
+            payload["tools"] = prepared_tools
 
         request = Request(
             url=f"{self.base_url}/api/chat",
-            data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
-            method="POST",
+            data=json.dumps(
+                payload,
+                ensure_ascii=False
+            ).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json"
+            },
+            method="POST"
         )
 
         try:
-            with urlopen(request, timeout=120) as response:
-                result = json.loads(response.read().decode("utf-8"))
+            with urlopen(
+                request,
+                timeout=self.timeout
+            ) as response:
+                result = json.loads(
+                    response.read().decode("utf-8")
+                )
 
             prompt_tokens = result.get("prompt_eval_count", 0)
             completion_tokens = result.get("eval_count", 0)
@@ -242,7 +257,13 @@ class LLMClient:
             )
 
             raise RuntimeError(
-                f"Cannot connect to Ollama: {error.reason}"
+                f"Cannot connect to Ollama: {error.reason}. "
+                "Проверь, запущен ли Ollama."
+            ) from error
+
+        except (KeyError, json.JSONDecodeError) as error:
+            raise RuntimeError(
+                f"Invalid response from Ollama: {error}"
             ) from error
 
     def get_stats(self) -> dict:
