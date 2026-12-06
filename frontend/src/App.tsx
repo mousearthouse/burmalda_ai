@@ -1,5 +1,5 @@
 
-import { useState, useRef, useEffect, type FormEvent, type KeyboardEvent } from "react";
+import { useState, useRef, useEffect, type KeyboardEvent } from "react";
 import {
   Send,
   Bot,
@@ -17,18 +17,38 @@ const CONVERSATION_ID = "personal";
 
 type MessageRole = "user" | "assistant";
 
+interface FileEditPreview {
+  edit_id: number;
+  path: string;
+  operation: "create" | "edit";
+  diff: string;
+}
+
+interface ShellCommandPreview {
+  operation: "shell";
+  command_id: number;
+  command: string;
+  cwd: string;
+  timeout_seconds: number;
+}
+
+type ApprovalPreview = FileEditPreview | ShellCommandPreview;
+
 interface Message {
   role: MessageRole;
   content: string;
+  approvals?: ApprovalPreview[];
 }
 
 interface ChatResponse {
   conversation_id: string;
   response: string;
+  approvals?: ApprovalPreview[];
 }
 
 function App() {
   const [messages, setMessages] = useState<Message[]>([]);
+  const [decidedApprovals, setDecidedApprovals] = useState<string[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -41,14 +61,12 @@ function App() {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, loading]);
 
-  async function sendMessage(event?: FormEvent<HTMLFormElement>) {
-    event?.preventDefault();
-
-    const text = input.trim();
+  async function sendMessage(message: string, approvalKey?: string) {
+    const text = message.trim();
     if (!text || loading) return;
 
     setError("");
-    setInput("");
+    if (approvalKey === undefined) setInput("");
     setMessages((prev) => [...prev, { role: "user", content: text }]);
     setLoading(true);
 
@@ -79,8 +97,11 @@ function App() {
 
       setMessages((prev) => [
         ...prev,
-        { role: "assistant", content: data.response },
+        { role: "assistant", content: data.response, approvals: data.approvals },
       ]);
+      if (approvalKey !== undefined) {
+        setDecidedApprovals((prev) => [...prev, approvalKey]);
+      }
     } catch (err) {
       setError(
         err instanceof Error
@@ -112,6 +133,7 @@ function App() {
       }
 
       setMessages([]);
+      setDecidedApprovals([]);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Ошибка очистки диалога"
@@ -122,7 +144,7 @@ function App() {
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
-      void sendMessage();
+      void sendMessage(input);
     }
   }
 
@@ -241,7 +263,53 @@ function App() {
                     <div className="message-author">
                       {message.role === "assistant" ? "Бурмалда" : "Вы"}
                     </div>
-                    <div className="message-text">{message.content}</div>
+                    {message.approvals?.length ? (
+                      message.approvals.map((preview) => {
+                        const isShell = preview.operation === "shell";
+                        const id = isShell ? preview.command_id : preview.edit_id;
+                        const key = `${isShell ? "command" : "edit"} ${id}`;
+                        return (
+                          <section className="approval-card" key={key}>
+                            {isShell ? (
+                              <>
+                                <div>Shell-команда #{id}</div>
+                                <div>Рабочая папка <strong>{preview.cwd}</strong></div>
+                                <div>Тайм-аут {preview.timeout_seconds} с</div>
+                                <pre className="approval-preview">{preview.command}</pre>
+                              </>
+                            ) : (
+                              <>
+                                <div>
+                                  {preview.operation === "create" ? "Создание" : "Правка"} файла{" "}
+                                  <strong>{preview.path}</strong> · #{id}
+                                </div>
+                                <pre className="approval-preview">{preview.diff || "Пустой файл"}</pre>
+                              </>
+                            )}
+                            {!decidedApprovals.includes(key) && (
+                              <div className="approval-actions">
+                                <button
+                                  type="button"
+                                  disabled={loading}
+                                  onClick={() => void sendMessage(`/approve_${key}`, key)}
+                                >
+                                  Подтвердить
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={loading}
+                                  onClick={() => void sendMessage(`/reject_${key}`, key)}
+                                >
+                                  Отклонить
+                                </button>
+                              </div>
+                            )}
+                          </section>
+                        );
+                      })
+                    ) : (
+                      <div className="message-text">{message.content}</div>
+                    )}
                   </div>
                 </div>
               ))}
@@ -272,7 +340,10 @@ function App() {
         <footer className="composer-area">
           <form
             className="composer"
-            onSubmit={(event) => void sendMessage(event)}
+            onSubmit={(event) => {
+              event.preventDefault();
+              void sendMessage(input);
+            }}
           >
             <textarea
               ref={inputRef}

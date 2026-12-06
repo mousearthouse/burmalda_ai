@@ -270,6 +270,48 @@
   overflow-wrap: anywhere;
 }
 
+.approval-card {
+  margin-bottom: 12px;
+  padding: 12px;
+  border: 1px solid #494958;
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+
+.approval-preview {
+  max-height: 20rem;
+  overflow: auto;
+  padding: 10px;
+  border-radius: 6px;
+  background: #22232c;
+  white-space: pre-wrap;
+  tab-size: 4;
+}
+
+.approval-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.approval-actions button {
+  padding: 6px 12px;
+  border: 1px solid #66667a;
+  border-radius: 6px;
+  background: #343541;
+  color: inherit;
+  cursor: pointer;
+}
+
+.approval-actions button:first-child {
+  background: #514689;
+}
+
+.approval-actions button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
 .typing {
   display: flex;
   gap: 5px;

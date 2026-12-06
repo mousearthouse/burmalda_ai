@@ -5,7 +5,8 @@ from datetime import datetime
 from pathlib import Path
 
 from tools.filesystem import WORKSPACE
-from tools.file_edits import apply_file_edit, prepare_file_edit
+from tools.file_edits import apply_file_edit, prepare_file_creation, prepare_file_edit
+from tools.shell import DEFAULT_TIMEOUT, prepare_command, run_command
 
 
 DEFAULT_DATABASE = WORKSPACE / "assistant_state.db"
@@ -74,9 +75,88 @@ class SharedState:
                 """
             )
 
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS shell_commands (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    owner_id TEXT NOT NULL,
+                    conversation_id TEXT NOT NULL,
+                    command TEXT NOT NULL,
+                    cwd TEXT NOT NULL,
+                    timeout_seconds INTEGER NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'pending'
+                )
+                """
+            )
+
+    def propose_shell_command(self, owner_id: str, conversation_id: str, /,
+                              command: str, cwd: str | None = None,
+                              timeout_seconds: int = DEFAULT_TIMEOUT) -> dict:
+        command, cwd, timeout_seconds = prepare_command(command, cwd, timeout_seconds)
+        with self._connection() as connection:
+            cursor = connection.execute(
+                """
+                INSERT INTO shell_commands (owner_id, conversation_id, command, cwd, timeout_seconds)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (owner_id, conversation_id, command, cwd, timeout_seconds),
+            )
+        return {
+            "command_id": cursor.lastrowid,
+            "status": "pending",
+            "command": command,
+            "cwd": cwd,
+            "timeout_seconds": timeout_seconds,
+        }
+
+    def resolve_shell_command(self, owner_id: str, conversation_id: str, command_id: int,
+                              *, approve: bool) -> str:
+        with self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            proposal = connection.execute(
+                """
+                SELECT command, cwd, timeout_seconds, status FROM shell_commands
+                WHERE id = ? AND owner_id = ? AND conversation_id = ?
+                """,
+                (command_id, owner_id, conversation_id),
+            ).fetchone()
+            if proposal is None:
+                return f"Команда #{command_id} не найдена в этом диалоге."
+            if proposal["status"] != "pending":
+                return f"Команда #{command_id} уже обработана."
+            connection.execute(
+                "UPDATE shell_commands SET status = ? WHERE id = ?",
+                ("approved" if approve else "rejected", command_id),
+            )
+
+        if not approve:
+            return f"Команда #{command_id} отклонена."
+
+        # Commit the decision before starting a process so a retry cannot launch it twice.
+        result = run_command(
+            proposal["command"],
+            cwd=proposal["cwd"],
+            timeout_seconds=proposal["timeout_seconds"],
+        )
+        if "error" in result:
+            return f"Команда #{command_id}. {result['error']}"
+        output = result["output"].rstrip()
+        return f"Команда #{command_id} завершилась с кодом {result['exit_code']}." + (
+            f"\n\n{output}" if output else ""
+        )
+
     def propose_file_edit(self, owner_id: str, conversation_id: str, /,
                           path: str, old_text: str, new_text: str) -> dict:
-        path, original_hash, content, diff = prepare_file_edit(path, old_text, new_text)
+        prepared = prepare_file_edit(path, old_text, new_text)
+        return self._save_file_edit(owner_id, conversation_id, *prepared)
+
+    def propose_file_creation(self, owner_id: str, conversation_id: str, /,
+                              path: str, content: str) -> dict:
+        prepared = prepare_file_creation(path, content)
+        return self._save_file_edit(owner_id, conversation_id, *prepared)
+
+    def _save_file_edit(self, owner_id: str, conversation_id: str, path: str,
+                        original_hash: str, content: bytes, diff: str) -> dict:
         with self._connection() as connection:
             cursor = connection.execute(
                 """
@@ -85,7 +165,13 @@ class SharedState:
                 """,
                 (owner_id, conversation_id, path, original_hash, content),
             )
-        return {"edit_id": cursor.lastrowid, "path": path, "status": "pending", "diff": diff}
+        return {
+            "edit_id": cursor.lastrowid,
+            "path": path,
+            "status": "pending",
+            "operation": "edit" if original_hash else "create",
+            "diff": diff,
+        }
 
     def resolve_file_edit(self, owner_id: str, conversation_id: str, edit_id: int,
                           *, approve: bool) -> str:
@@ -106,7 +192,11 @@ class SharedState:
             if not approve:
                 status, response = "rejected", f"Правка #{edit_id} отклонена."
             elif apply_file_edit(edit["path"], edit["original_hash"], edit["content"]):
-                status, response = "applied", f"Правка #{edit_id} применена к {edit['path']}."
+                status = "applied"
+                if edit["original_hash"]:
+                    response = f"Правка #{edit_id} применена к {edit['path']}."
+                else:
+                    response = f"Файл {edit['path']} создан по правке #{edit_id}."
             else:
                 status, response = "stale", f"Файл изменился после предложения правки #{edit_id}. Попроси подготовить новую правку."
 

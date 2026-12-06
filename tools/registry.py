@@ -116,10 +116,8 @@ class ToolRegistry:
             "[TOOL] Выполнение инструмента: %s",
             name
         )
-        logger.info(
-            "[TOOL] Аргументы: %s",
-            arguments
-        )
+        if name not in ("write_file", "propose_file_edit", "run_command"):
+            logger.info("[TOOL] Аргументы: %s", arguments)
 
         result = tool["function"](**arguments)
 

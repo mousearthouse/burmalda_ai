@@ -186,7 +186,10 @@ class BurmaldaTelegramBot:
         application.add_handler(CommandHandler("start", self.start))
         application.add_handler(CommandHandler("help", self.help))
         application.add_handler(CommandHandler("reset", self.reset))
-        application.add_handler(CommandHandler(["approve_edit", "reject_edit"], self.message))
+        application.add_handler(CommandHandler(
+            ["approve_edit", "reject_edit", "approve_command", "reject_command"],
+            self.message,
+        ))
         application.add_handler(
             MessageHandler(filters.TEXT & ~filters.COMMAND, self.message)
         )

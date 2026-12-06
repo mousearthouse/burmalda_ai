@@ -9,6 +9,27 @@ from pathlib import Path
 from tools import filesystem
 
 
+def _unified_diff(before: str, after: str, fromfile: str, tofile: str) -> str:
+    return "".join(
+        line if line.endswith(("\r", "\n")) else line + "\n\\ No newline at end of file\n"
+        for line in unified_diff(
+            before.splitlines(keepends=True),
+            after.splitlines(keepends=True),
+            fromfile=fromfile,
+            tofile=tofile,
+        )
+    )
+
+
+def prepare_file_creation(path: str, content: str) -> tuple[str, str, bytes, str]:
+    target = filesystem.resolve_workspace_path(path)
+    if target.exists():
+        raise FileExistsError(f"Файл уже существует: {path}")
+    relative = target.relative_to(filesystem.WORKSPACE.resolve()).as_posix()
+    # An empty hash marks a new file without changing the existing SQLite schema.
+    return relative, "", content.encode("utf-8"), _unified_diff("", content, "/dev/null", relative)
+
+
 def prepare_file_edit(path: str, old_text: str, new_text: str) -> tuple[str, str, bytes, str]:
     target = filesystem.resolve_workspace_path(path)
     original = target.read_bytes()
@@ -32,35 +53,41 @@ def prepare_file_edit(path: str, old_text: str, new_text: str) -> tuple[str, str
         raise ValueError("Правка ничего не меняет")
 
     relative = target.relative_to(filesystem.WORKSPACE.resolve()).as_posix()
-    diff = "".join(
-        line if line.endswith(("\r", "\n")) else line + "\n\\ No newline at end of file\n"
-        for line in unified_diff(
-            text.splitlines(keepends=True),
-            updated.splitlines(keepends=True),
-            fromfile=relative,
-            tofile=relative,
-        )
-    )
+    diff = _unified_diff(text, updated, relative, relative)
     return relative, sha256(original).hexdigest(), updated.encode("utf-8"), diff
 
 
 def apply_file_edit(path: str, original_hash: str, content: bytes) -> bool:
     target = filesystem.resolve_workspace_path(path)
-    try:
-        current = target.read_bytes()
-    except (FileNotFoundError, IsADirectoryError):
-        return False
-
-    if current == content:
-        return True
-    if sha256(current).hexdigest() != original_hash:
-        return False
+    creating = not original_hash
+    if creating:
+        if target.exists():
+            return False
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target = filesystem.resolve_workspace_path(path)
+    else:
+        try:
+            current = target.read_bytes()
+        except (FileNotFoundError, IsADirectoryError):
+            return False
+        if current == content:
+            return True
+        if sha256(current).hexdigest() != original_hash:
+            return False
 
     descriptor, name = tempfile.mkstemp(dir=target.parent)
     temporary = Path(name)
     try:
         with os.fdopen(descriptor, "wb") as stream:
             stream.write(content)
+        if creating:
+            # Publish the complete file without replacing a path created in the meantime.
+            try:
+                os.link(temporary, target)
+            except FileExistsError:
+                return False
+            return True
+
         shutil.copymode(target, temporary)
         if target.read_bytes() != current:
             return False
