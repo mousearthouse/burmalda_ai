@@ -1,4 +1,7 @@
 from typing import Callable
+import logging
+
+logger = logging.getLogger("burmalda.tools")
 
 
 class ToolRegistry:
@@ -109,4 +112,18 @@ class ToolRegistry:
         if tool["validate_arguments"]:
             self._validate_arguments(tool["parameters"], arguments)
 
-        return tool["function"](**arguments)
+        logger.info(
+            "[TOOL] Выполнение инструмента: %s",
+            name
+        )
+        if name not in ("write_file", "propose_file_edit", "run_command"):
+            logger.info("[TOOL] Аргументы: %s", arguments)
+
+        result = tool["function"](**arguments)
+
+        logger.info(
+            "[TOOL] Инструмент %s завершил выполнение",
+            name
+        )
+
+        return result

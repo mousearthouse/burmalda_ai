@@ -1,7 +1,10 @@
 import argparse
 import logging
 from contextlib import ExitStack
+from functools import partial
 from pathlib import Path
+from dotenv import load_dotenv
+import sys
 
 from gateway.client import LLMClient
 from tools.registry import ToolRegistry
@@ -27,18 +30,38 @@ from tools.reminders import (
 )
 from tools.filesystem import list_directory
 from tools.filesystem import read_file
-from tools.filesystem import write_file
 from tools.skills import list_skills, load_skill
 from core.agent import Agent
+from core.state import list_interface_tasks
 from core.mcp_client import McpError, register_mcp_tools
+from tools.web_search import search_web
+from tools.marketplaces import search_marketplaces
+from core.state import SharedState, list_interface_tasks
 
 logging.basicConfig(
     level=logging.INFO,
-    format="%(asctime)s %(levelname)s %(name)s %(message)s",
+    format="%(asctime)s | %(levelname)-8s | %(name)s | %(message)s",
+    datefmt="%H:%M:%S",
+    handlers=[
+        logging.StreamHandler(sys.stdout),
+        logging.FileHandler("burmalda.log", encoding="utf-8")
+    ]
 )
 
+logger = logging.getLogger("burmalda")
 
-def main(mcp_config: Path | None = None):
+load_dotenv()
+
+
+def build_agent(
+    mcp_config: Path | None = None,
+    owner_id: str = "local",
+    conversation_id: str = "personal",
+    interface_source: str = "cli",
+    state_store: SharedState | None = None,
+    allow_file_edits: bool = True,
+):
+    state_store = state_store or SharedState()
     client = LLMClient(
         model_routes={
             "default": "qwen3.5:4b",
@@ -49,19 +72,25 @@ def main(mcp_config: Path | None = None):
 
     registry.register(
         name="get_weather",
-        description="Получить текущую погоду в указанном городе",
+        description=(
+             "Получить текущую погоду и прогноз на три дня. "
+            "Если пользователь не указал город, используй город "
+            "по умолчанию — Томск. Если город указан, используй его."
+        ),
         parameters={
             "type": "object",
             "properties": {
                 "city": {
                     "type": "string",
-                    "description": "Название города"
+                    "description":  "Город. Если не указан, используется Томск."
                 }
             },
-            "required": ["city"]
+            "required": ["city"],
+            "additionalProperties": False,
         },
-        function=get_weather
+        function=get_weather,
     )
+
     registry.register(
         name="get_github_repository",
         description="Получить информацию о публичном репозитории GitHub.",
@@ -116,6 +145,20 @@ def main(mcp_config: Path | None = None):
             "additionalProperties": False,
         },
         function=delete_reminder,
+    )
+
+    registry.register(
+        name="list_interface_tasks",
+        description="Show requests shared between the CLI and Telegram interface.",
+        parameters={
+            "type": "object",
+            "properties": {
+                "limit": {"type": "integer", "description": "Maximum number of requests"},
+            },
+            "required": [],
+            "additionalProperties": False,
+        },
+        function=list_interface_tasks,
     )
 
     registry.register(
@@ -273,26 +316,44 @@ def main(mcp_config: Path | None = None):
         function=read_file
     )
 
-    registry.register(
-        name="write_file",
-        description="Создать новый текстовый файл внутри workspace. Если файл уже существует, операция будет отклонена. Для изменения существующего файла требуется отдельное подтверждение пользователя.",
-        parameters={
-            "type": "object",
-            "properties": {
-                "path": {
-                    "type": "string",
-                    "description": "Относительный путь к файлу внутри workspace."
+    if allow_file_edits:
+        registry.register(
+            name="write_file",
+            description=(
+                "Предложить создание нового текстового файла внутри workspace. "
+                "Файл появится только после подтверждения пользователя. "
+                "Для существующего файла используй propose_file_edit."
+            ),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string", "description": "Путь к файлу внутри workspace"},
+                    "content": {"type": "string", "description": "Содержимое нового файла"},
                 },
-                "content": {
-                    "type": "string",
-                    "description": "Текст, который нужно записать в файл."
-                }
+                "required": ["path", "content"],
+                "additionalProperties": False,
             },
-            "required": ["path", "content"],
-            "additionalProperties": False
-        },
-        function=write_file
-    )
+            function=partial(state_store.propose_file_creation, owner_id, conversation_id),
+        )
+        registry.register(
+            name="propose_file_edit",
+            description=(
+                "Подготовить правку существующего текстового файла. Сначала прочитай "
+                "файл и передай точный фрагмент, который встречается один раз. "
+                "Инструмент покажет разницу и запросит подтверждение пользователя."
+            ),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string", "description": "Путь к файлу внутри workspace"},
+                    "old_text": {"type": "string", "description": "Точный исходный фрагмент"},
+                    "new_text": {"type": "string", "description": "Текст на замену"},
+                },
+                "required": ["path", "old_text", "new_text"],
+                "additionalProperties": False,
+            },
+            function=partial(state_store.propose_file_edit, owner_id, conversation_id),
+        )
 
     registry.register(
         name="list_skills",
@@ -323,15 +384,98 @@ def main(mcp_config: Path | None = None):
         function=load_skill
     )
 
-    with ExitStack() as stack:
-        if mcp_config is not None:
-            register_mcp_tools(registry, mcp_config, stack)
+    registry.register(
+        name="search_web",
+        description=(
+            "Искать информацию в интернете по запросу пользователя. "
+            "Возвращает заголовки, ссылки и краткие описания найденных "
+            "страниц. Используй этот инструмент, когда пользователю "
+            "нужна актуальная информация или поиск в интернете."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "query": {
+                    "type": "string",
+                    "description": "Поисковый запрос"
+                },
+                "max_results": {
+                    "type": "integer",
+                    "description": "Количество результатов от 1 до 10"
+                }
+            },
+            "required": ["query"],
+            "additionalProperties": False
+        },
+        function=search_web
+    )
+    
+    registry.register(
+        name="search_marketplaces",
+        description=(
+            "Найти и сравнить товары на AliExpress, Сима-ленде, Wildberries и Ozon. "
+            "Данные Wildberries и Ozon поступают через BHAPI при наличии ключей. "
+            "Возвращает ссылки, цены выдачи и рублёвый эквивалент по курсу ЦБ. "
+            "Если один каталог недоступен, сообщи об этом. "
+            "Применяй инструмент для запросов о товарах и их стоимости."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "Название товара и нужные характеристики"},
+                "max_price_rub": {"type": "integer", "description": "Максимальный бюджет в рублях"},
+                "marketplaces": {
+                    "type": "array",
+                    "items": {"type": "string", "enum": ["AliExpress", "Сима-ленд", "Wildberries", "Ozon"]},
+                    "description": "Площадки, которые назвал пользователь. По умолчанию доступны все настроенные.",
+                },
+            },
+            "required": ["query"],
+            "additionalProperties": False,
+        },
+        function=search_marketplaces,
+    )
 
-        agent = Agent(
-            client=client,
-            registry=registry,
-            model_route="default",
+    if allow_file_edits:
+        registry.register(
+            name="run_command",
+            description=(
+                "Предложить команду PowerShell на Windows или Bash на Linux/macOS. "
+                "Команда запустится из workspace только после подтверждения пользователя."
+            ),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "command": {"type": "string", "description": "Точная команда для терминала"},
+                    "cwd": {"type": "string", "description": "Рабочая директория внутри workspace"},
+                    "timeout_seconds": {"type": "integer", "description": "Тайм-аут в секундах, от 1 до 120"},
+                },
+                "required": ["command"],
+                "additionalProperties": False,
+            },
+            function=partial(state_store.propose_shell_command, owner_id, conversation_id),
         )
+
+    stack = ExitStack()
+    if mcp_config is not None:
+        register_mcp_tools(registry, mcp_config, stack)
+
+    agent = Agent(
+        client=client,
+        registry=registry,
+        model_route="default",
+        owner_id=owner_id,
+        conversation_id=conversation_id,
+        interface_source=interface_source,
+        state_store=state_store,
+        allow_file_edits=allow_file_edits,
+    )
+    return agent, stack
+
+
+def main(mcp_config: Path | None = None):
+    agent, stack = build_agent(mcp_config)
+    with stack:
         scheduler = ReminderScheduler(
             lambda reminder: print(
                 f"\n\n[Бурмалда] Напоминание: {reminder['text']}"

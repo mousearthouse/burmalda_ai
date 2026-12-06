@@ -5,6 +5,7 @@ import logging
 from gateway.storage import GatewayStatsStore
 from pathlib import Path
 from tokenizers import Tokenizer
+import time
 
 logger = logging.getLogger("burmalda.gateway")
 
@@ -111,8 +112,17 @@ class LLMClient:
         route: str | None = None,
         request_budget: int | None = None,
     ):
+        start_time = time.perf_counter()
         self.stats["requests"] += 1
         route = route or self.default_route
+
+        logger.info(
+            "Отправка запроса в Ollama | model=%s | messages=%d | tools=%d",
+            self.model_routes.get(route, "unknown"),
+            len(messages),
+            len(tools or [])
+        )
+        logger.info("Ожидаем ответ от модели...")
 
         if route not in self.model_routes:
             raise ValueError(f"Unknown model route: {route}")
@@ -216,6 +226,7 @@ class LLMClient:
             "think": False,
             "options": {
                 "num_predict": completion_limit,
+                "num_ctx": 8192
             },
         }
 
@@ -230,7 +241,7 @@ class LLMClient:
         )
 
         try:
-            with urlopen(request, timeout=120) as response:
+            with urlopen(request, timeout=300) as response:
                 result = json.loads(response.read().decode("utf-8"))
 
             prompt_tokens = result.get("prompt_eval_count", 0)
@@ -268,6 +279,15 @@ class LLMClient:
                     },
                     ensure_ascii=False,
                 )
+            )
+
+            elapsed = time.perf_counter() - start_time
+
+            logger.info(
+                "Ollama ответила за %.2f сек. | prompt_tokens=%s | completion_tokens=%s",
+                elapsed,
+                result.get("prompt_eval_count", "?"),
+                result.get("eval_count", "?")
             )
 
             return result["message"]

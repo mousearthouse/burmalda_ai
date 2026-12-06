@@ -1,11 +1,60 @@
 import json
 import re
+from dataclasses import dataclass
 from datetime import date, timedelta
+from typing import Literal
 
 from gateway.client import LLMClient
 from tools.registry import ToolRegistry
 from core.instructions import load_instructions
 from tools.tsu_schedule import resolve_next_weekday_hint
+from core.state import SharedState
+
+
+@dataclass(frozen=True)
+class FileEditPreview:
+    edit_id: int
+    path: str
+    operation: Literal["create", "edit"]
+    diff: str
+
+    def as_text(self) -> str:
+        title = "Создание файла" if self.operation == "create" else "Правка файла"
+        return (
+            f"{title} {self.path} ждёт подтверждения (#{self.edit_id}).\n"
+            f"Подтвердить /approve_edit {self.edit_id}\n"
+            f"Отклонить /reject_edit {self.edit_id}\n\n"
+            f"{self.diff or 'Пустой файл'}"
+        )
+
+
+@dataclass(frozen=True)
+class ShellCommandPreview:
+    command_id: int
+    command: str
+    cwd: str
+    timeout_seconds: int
+    operation: Literal["shell"] = "shell"
+
+    def as_text(self) -> str:
+        command = "\n".join(f"  {line}" for line in self.command.split("\n"))
+        return (
+            f"Команда #{self.command_id} ждёт подтверждения.\n"
+            f"Рабочая папка: {self.cwd}\n"
+            f"Тайм-аут: {self.timeout_seconds} с\n\n"
+            f"{command}\n\n"
+            f"Подтвердить /approve_command {self.command_id}\n"
+            f"Отклонить /reject_command {self.command_id}"
+        )
+
+
+ApprovalPreview = FileEditPreview | ShellCommandPreview
+
+
+@dataclass(frozen=True)
+class AgentReply:
+    text: str
+    approvals: tuple[ApprovalPreview, ...] = ()
 
 
 class Agent:
@@ -19,9 +68,14 @@ class Agent:
         recent_messages_to_keep: int = 6,
         model_route: str = "default",
         workspace: str = ".",
+        owner_id: str = "local",
+        conversation_id: str = "personal",
+        state_store: SharedState | None = None,
+        interface_source: str = "cli",
         system_prompt: str = """
             Ты — Бурмалда, персональный ИИ-ассистент.
-            Отвечай на языке пользователя.
+            Всегда отвечай пользователю только на русском языке.
+            Используй английский только тогда, когда это необходимо.
 
             Правила работы с инструментами и навыками:
 
@@ -38,7 +92,8 @@ class Agent:
 
             4. Не придумывай названия навыков.
             Используй имена, полученные через list_skills.
-            """
+            """,
+        allow_file_edits: bool = False,
     ):
         self.client = client
         self.registry = registry
@@ -48,6 +103,11 @@ class Agent:
         self.model_route = model_route
         #self.conversation_budget = conversation_budget
         #self.conversation_tokens = 0
+        self.owner_id = owner_id
+        self.conversation_id = conversation_id
+        self.state_store = state_store or SharedState()
+        self.interface_source = interface_source
+        self.allow_file_edits = allow_file_edits
         self.compaction_threshold = compaction_threshold
         self.recent_messages_to_keep = recent_messages_to_keep
 
@@ -220,11 +280,30 @@ class Agent:
         return estimated_tokens >= threshold_tokens
 
     def run(self, user_message: str) -> str:
-        # Добавляем новое сообщение в существующую историю
+        return self.run_turn(user_message).text
+
+    def run_turn(self, user_message: str) -> AgentReply:
+        persisted_messages = self.state_store.load_messages(
+            self.owner_id,
+            self.conversation_id,
+        )
+        self.messages = [self.messages[0], *persisted_messages]
+        task_id = self.state_store.start_interface_task(
+            self.owner_id,
+            self.conversation_id,
+            self.interface_source,
+            user_message,
+        )
+
         self.messages.append({
             "role": "user",
             "content": user_message,
         })
+
+        decision = self._approval_decision(user_message)
+        if decision is not None:
+            self.messages.append({"role": "assistant", "content": decision})
+            return self._finish_turn(task_id, decision)
 
         instructions = load_instructions(self.workspace)
 
@@ -298,9 +377,10 @@ class Agent:
 
             # Если модель не запросила инструменты — завершаем ответ
             if not tool_calls:
-                return response.get("content", "")
+                return self._finish_turn(task_id, response.get("content", ""))
 
             # Обрабатываем все вызовы инструментов
+            proposals: list[ApprovalPreview] = []
             for call in tool_calls:
                 function = call["function"]
                 name = function["name"]
@@ -310,7 +390,9 @@ class Agent:
                     arguments = json.loads(arguments)
 
                 print(f"[Agent] Calling tool: {name}")
-                print(f"[Agent] Arguments: {arguments}")
+                is_file_edit = name in ("write_file", "propose_file_edit")
+                if not is_file_edit and name != "run_command":
+                    print(f"[Agent] Arguments: {arguments}")
 
                 try:
                     result = self.registry.execute(name, arguments)
@@ -319,6 +401,25 @@ class Agent:
                     result = {
                         "error": str(error)
                     }
+
+                if is_file_edit and result.get("status") == "pending":
+                    proposals.append(
+                        FileEditPreview(
+                            edit_id=result["edit_id"],
+                            path=result["path"],
+                            operation=result["operation"],
+                            diff=result.pop("diff"),
+                        )
+                    )
+                elif name == "run_command" and result.get("status") == "pending":
+                    proposals.append(
+                        ShellCommandPreview(
+                            command_id=result["command_id"],
+                            command=result.pop("command"),
+                            cwd=result["cwd"],
+                            timeout_seconds=result["timeout_seconds"],
+                        )
+                    )
 
                 # Передаём результат обратно в историю
                 self.messages.append({
@@ -341,8 +442,42 @@ class Agent:
 
                 print(f"[Agent] Tool result: {result_preview}")
 
+            if proposals:
+                self.messages.append({"role": "assistant", "content": "Действия ждут подтверждения пользователя."})
+                return self._finish_turn(
+                    task_id,
+                    "\n\n".join(preview.as_text() for preview in proposals),
+                    approvals=tuple(proposals),
+                )
+
         raise RuntimeError(
             f"Agent exceeded {self.max_iterations} iterations"
+        )
+
+    def _finish_turn(self, task_id: int, response: str, *,
+                     approvals: tuple[ApprovalPreview, ...] = ()) -> AgentReply:
+        self.state_store.save_messages(self.owner_id, self.conversation_id, self.messages[1:])
+        self.state_store.finish_interface_task(task_id, response)
+        return AgentReply(response, approvals)
+
+    def _approval_decision(self, user_message: str) -> str | None:
+        parts = user_message.split()
+        command = parts[0].partition("@")[0] if parts else ""
+        if command in ("/approve_edit", "/reject_edit"):
+            resolve = self.state_store.resolve_file_edit
+        elif command in ("/approve_command", "/reject_command"):
+            resolve = self.state_store.resolve_shell_command
+        else:
+            return None
+        if not self.allow_file_edits:
+            return "Подтверждать действия можно из интерфейса владельца."
+        if len(parts) != 2 or not re.fullmatch(r"[1-9][0-9]{0,17}", parts[1]):
+            return f"Укажи номер после {command}"
+        return resolve(
+            self.owner_id,
+            self.conversation_id,
+            int(parts[1]),
+            approve=command.startswith("/approve_"),
         )
 
     def reset(self):
@@ -350,5 +485,10 @@ class Agent:
         self.messages = [
             self.messages[0]
         ]
+
+        self.state_store.clear_messages(
+            self.owner_id,
+            self.conversation_id,
+        )
 
         self.conversation_tokens = 0
