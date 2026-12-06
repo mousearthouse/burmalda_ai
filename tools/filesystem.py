@@ -5,6 +5,8 @@ from pathlib import Path
 WORKSPACE = Path(__file__).resolve().parent.parent / "workspace"
 WORKSPACE.mkdir(parents=True, exist_ok=True)
 
+WORKSPACE.mkdir(parents=True, exist_ok=True)
+
 
 def resolve_workspace_path(path: str = ".") -> Path:
     """
