@@ -42,7 +42,8 @@ class Agent:
 
             4. Не придумывай названия навыков.
             Используй имена, полученные через list_skills.
-            """
+            """,
+        allow_file_edits: bool = False,
     ):
         self.client = client
         self.registry = registry
@@ -56,6 +57,7 @@ class Agent:
         self.conversation_id = conversation_id
         self.state_store = state_store or SharedState()
         self.interface_source = interface_source
+        self.allow_file_edits = allow_file_edits
 
         self.messages = [
             {
@@ -81,6 +83,11 @@ class Agent:
             "role": "user",
             "content": user_message,
         })
+
+        decision = self._file_edit_decision(user_message)
+        if decision is not None:
+            self.messages.append({"role": "assistant", "content": decision})
+            return self._finish_turn(task_id, decision)
 
         instructions = load_instructions(self.workspace)
 
@@ -139,18 +146,10 @@ class Agent:
 
             # Если модель не запросила инструменты — завершаем ответ
             if not tool_calls:
-                self.state_store.save_messages(
-                    self.owner_id,
-                    self.conversation_id,
-                    self.messages[1:],
-                )
-                self.state_store.finish_interface_task(
-                    task_id,
-                    response.get("content", ""),
-                )
-                return response.get("content", "")
+                return self._finish_turn(task_id, response.get("content", ""))
 
             # Обрабатываем все вызовы инструментов
+            proposals = []
             for call in tool_calls:
                 function = call["function"]
                 name = function["name"]
@@ -169,6 +168,15 @@ class Agent:
                     result = {
                         "error": str(error)
                     }
+
+                if name == "propose_file_edit" and result.get("status") == "pending":
+                    edit_id = result["edit_id"]
+                    diff = result.pop("diff")
+                    proposals.append(
+                        f"Правка #{edit_id} для {result['path']} ждёт подтверждения.\n"
+                        f"Подтвердить /approve_edit {edit_id}\n"
+                        f"Отклонить /reject_edit {edit_id}\n\n{diff}"
+                    )
 
                 # Передаём результат обратно в историю
                 self.messages.append({
@@ -191,8 +199,33 @@ class Agent:
 
                 print(f"[Agent] Tool result: {result_preview}")
 
+            if proposals:
+                self.messages.append({"role": "assistant", "content": "Правки ждут подтверждения пользователя."})
+                return self._finish_turn(task_id, "\n".join(proposals))
+
         raise RuntimeError(
             f"Agent exceeded {self.max_iterations} iterations"
+        )
+
+    def _finish_turn(self, task_id: int, response: str) -> str:
+        self.state_store.save_messages(self.owner_id, self.conversation_id, self.messages[1:])
+        self.state_store.finish_interface_task(task_id, response)
+        return response
+
+    def _file_edit_decision(self, user_message: str) -> str | None:
+        parts = user_message.split()
+        command = parts[0].partition("@")[0] if parts else ""
+        if command not in ("/approve_edit", "/reject_edit"):
+            return None
+        if not self.allow_file_edits:
+            return "Подтверждать правки можно из интерфейса владельца."
+        if len(parts) != 2 or not re.fullmatch(r"[1-9][0-9]{0,17}", parts[1]):
+            return f"Укажи номер правки после {command}"
+        return self.state_store.resolve_file_edit(
+            self.owner_id,
+            self.conversation_id,
+            int(parts[1]),
+            approve=command == "/approve_edit",
         )
 
     def reset(self):

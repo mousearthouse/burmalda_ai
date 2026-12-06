@@ -53,6 +53,7 @@ class BurmaldaTelegramBot:
                 owner_id=self._owner_id_for_chat(chat_id),
                 conversation_id="personal",
                 interface_source="telegram",
+                allow_file_edits=chat_id > 0 and self.shared_chat_id == str(chat_id),
             )
             self.agents[chat_id] = agent
             self.stacks[chat_id] = stack
@@ -185,6 +186,7 @@ class BurmaldaTelegramBot:
         application.add_handler(CommandHandler("start", self.start))
         application.add_handler(CommandHandler("help", self.help))
         application.add_handler(CommandHandler("reset", self.reset))
+        application.add_handler(CommandHandler(["approve_edit", "reject_edit"], self.message))
         application.add_handler(
             MessageHandler(filters.TEXT & ~filters.COMMAND, self.message)
         )

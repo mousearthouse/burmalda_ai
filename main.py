@@ -1,6 +1,7 @@
 import argparse
 import logging
 from contextlib import ExitStack
+from functools import partial
 from pathlib import Path
 from dotenv import load_dotenv
 import sys
@@ -35,6 +36,7 @@ from core.agent import Agent
 from core.state import list_interface_tasks
 from core.mcp_client import McpError, register_mcp_tools
 from tools.web_search import search_web
+from tools.marketplaces import search_marketplaces
 from core.state import SharedState, list_interface_tasks
 
 logging.basicConfig(
@@ -58,7 +60,9 @@ def build_agent(
     conversation_id: str = "personal",
     interface_source: str = "cli",
     state_store: SharedState | None = None,
+    allow_file_edits: bool = True,
 ):
+    state_store = state_store or SharedState()
     client = LLMClient(
         model_routes={
             "default": "qwen3.5:4b",
@@ -334,6 +338,27 @@ def build_agent(
         function=write_file
     )
 
+    if allow_file_edits:
+        registry.register(
+            name="propose_file_edit",
+            description=(
+                "Подготовить правку существующего текстового файла. Сначала прочитай "
+                "файл и передай точный фрагмент, который встречается один раз. "
+                "Инструмент покажет разницу и запросит подтверждение пользователя."
+            ),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string", "description": "Путь к файлу внутри workspace"},
+                    "old_text": {"type": "string", "description": "Точный исходный фрагмент"},
+                    "new_text": {"type": "string", "description": "Текст на замену"},
+                },
+                "required": ["path", "old_text", "new_text"],
+                "additionalProperties": False,
+            },
+            function=partial(state_store.propose_file_edit, owner_id, conversation_id),
+        )
+
     registry.register(
         name="list_skills",
         description="Показать список доступных навыков Бурмалды и их краткие описания.",
@@ -389,6 +414,32 @@ def build_agent(
         function=search_web
     )
 
+    registry.register(
+        name="search_marketplaces",
+        description=(
+            "Найти и сравнить товары на AliExpress, Сима-ленде, Wildberries и Ozon. "
+            "Данные Wildberries и Ozon поступают через BHAPI при наличии ключей. "
+            "Возвращает ссылки, цены выдачи и рублёвый эквивалент по курсу ЦБ. "
+            "Если один каталог недоступен, сообщи об этом. "
+            "Применяй инструмент для запросов о товарах и их стоимости."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "Название товара и нужные характеристики"},
+                "max_price_rub": {"type": "integer", "description": "Максимальный бюджет в рублях"},
+                "marketplaces": {
+                    "type": "array",
+                    "items": {"type": "string", "enum": ["AliExpress", "Сима-ленд", "Wildberries", "Ozon"]},
+                    "description": "Площадки, которые назвал пользователь. По умолчанию доступны все настроенные.",
+                },
+            },
+            "required": ["query"],
+            "additionalProperties": False,
+        },
+        function=search_marketplaces,
+    )
+
     stack = ExitStack()
     if mcp_config is not None:
         register_mcp_tools(registry, mcp_config, stack)
@@ -401,6 +452,7 @@ def build_agent(
         conversation_id=conversation_id,
         interface_source=interface_source,
         state_store=state_store,
+        allow_file_edits=allow_file_edits,
     )
     return agent, stack
 

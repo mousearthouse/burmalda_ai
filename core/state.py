@@ -5,6 +5,7 @@ from datetime import datetime
 from pathlib import Path
 
 from tools.filesystem import WORKSPACE
+from tools.file_edits import apply_file_edit, prepare_file_edit
 
 
 DEFAULT_DATABASE = WORKSPACE / "assistant_state.db"
@@ -58,6 +59,62 @@ class SharedState:
                 )
                 """
             )
+
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS file_edits (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    owner_id TEXT NOT NULL,
+                    conversation_id TEXT NOT NULL,
+                    path TEXT NOT NULL,
+                    original_hash TEXT NOT NULL,
+                    content BLOB NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'pending'
+                )
+                """
+            )
+
+    def propose_file_edit(self, owner_id: str, conversation_id: str, /,
+                          path: str, old_text: str, new_text: str) -> dict:
+        path, original_hash, content, diff = prepare_file_edit(path, old_text, new_text)
+        with self._connection() as connection:
+            cursor = connection.execute(
+                """
+                INSERT INTO file_edits (owner_id, conversation_id, path, original_hash, content)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (owner_id, conversation_id, path, original_hash, content),
+            )
+        return {"edit_id": cursor.lastrowid, "path": path, "status": "pending", "diff": diff}
+
+    def resolve_file_edit(self, owner_id: str, conversation_id: str, edit_id: int,
+                          *, approve: bool) -> str:
+        with self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            edit = connection.execute(
+                """
+                SELECT path, original_hash, content, status FROM file_edits
+                WHERE id = ? AND owner_id = ? AND conversation_id = ?
+                """,
+                (edit_id, owner_id, conversation_id),
+            ).fetchone()
+            if edit is None:
+                return f"Правка #{edit_id} не найдена в этом диалоге."
+            if edit["status"] != "pending":
+                return f"Правка #{edit_id} уже обработана."
+
+            if not approve:
+                status, response = "rejected", f"Правка #{edit_id} отклонена."
+            elif apply_file_edit(edit["path"], edit["original_hash"], edit["content"]):
+                status, response = "applied", f"Правка #{edit_id} применена к {edit['path']}."
+            else:
+                status, response = "stale", f"Файл изменился после предложения правки #{edit_id}. Попроси подготовить новую правку."
+
+            connection.execute(
+                "UPDATE file_edits SET status = ?, content = X'' WHERE id = ?",
+                (status, edit_id),
+            )
+        return response
 
     def load_messages(self, owner_id: str, conversation_id: str):
         with self._connection() as connection:
