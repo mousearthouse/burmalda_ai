@@ -29,10 +29,30 @@ class LLMClient:
         self.base_url = base_url.rstrip("/")
         self.token_budget = token_budget
 
-        self.model_routes = model_routes or {
-            "default": model,
-        }
+        if model_routes is None:
+            model_routes = {
+                "default": model,
+            }
 
+        if not isinstance(model_routes, dict):
+            raise TypeError("model_routes must be a dictionary")
+
+        if not model_routes:
+            raise ValueError("model_routes cannot be empty")
+
+        if "default" not in model_routes:
+            raise ValueError("model_routes must contain a 'default' route")
+
+        for route_name, model_name in model_routes.items():
+            if not isinstance(route_name, str) or not route_name.strip():
+                raise ValueError("Route names must be non-empty strings")
+
+            if not isinstance(model_name, str) or not model_name.strip():
+                raise ValueError(
+                    f"Model name for route '{route_name}' must be a non-empty string"
+                )
+
+        self.model_routes = model_routes.copy()
         self.default_route = "default"
 
         self.stats = {
@@ -226,7 +246,7 @@ class LLMClient:
             "think": False,
             "options": {
                 "num_predict": completion_limit,
-                "num_ctx": 8192
+                "num_ctx": self.context_window_tokens,
             },
         }
 
@@ -306,6 +326,13 @@ class LLMClient:
                     },
                     ensure_ascii=False,
                 )
+            )
+
+            self.stats_store.record_request(
+                route=route,
+                model=selected_model,
+                status="error",
+                error=f"HTTP {error.code}: {details}",
             )
 
             raise RuntimeError(
