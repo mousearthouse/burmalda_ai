@@ -154,6 +154,7 @@ class LLMClient:
             "think": False,
             "options": {
                 "num_predict": completion_limit,
+                "num_ctx": 8192
             },
         }
 

@@ -36,6 +36,7 @@ from core.state import list_interface_tasks
 from core.mcp_client import McpError, register_mcp_tools
 from tools.web_search import search_web
 from core.state import SharedState, list_interface_tasks
+from tools.shell import run_command
 
 logging.basicConfig(
     level=logging.INFO,
@@ -387,6 +388,42 @@ def build_agent(
             "additionalProperties": False
         },
         function=search_web
+    )
+
+    registry.register(
+        name="run_command",
+        description=(
+            "Выполнить системную команду через PowerShell 7 на Windows "
+            "или Bash на Linux/macOS. "
+            "По умолчанию команда выполняется из корневой директории проекта. "
+            "Можно указать другую рабочую директорию внутри проекта. "
+            "Максимальное время выполнения — 120 секунд. "
+            "Не запускай разрушительные или системные команды."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "command": {
+                    "type": "string",
+                    "description": "Команда для выполнения в терминале."
+                },
+                "cwd": {
+                    "type": "string",
+                    "description": (
+                        "Рабочая директория внутри проекта. "
+                        "Например: frontend или tools. "
+                        "Если не указана, используется корень проекта."
+                    )
+                },
+                "timeout_seconds": {
+                    "type": "integer",
+                    "description": "Время ожидания в секундах, от 1 до 120."
+                }
+            },
+            "required": ["command"],
+            "additionalProperties": False
+        },
+        function=run_command
     )
 
     stack = ExitStack()
